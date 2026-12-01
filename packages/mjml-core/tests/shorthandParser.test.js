@@ -2,6 +2,23 @@ const chai = require('chai')
 const helper = require('../lib/helpers/shorthandParser')
 
 const shorthandParser = helper && helper.default
+const { borderParser } = helper
+
+describe('borderParser', () => {
+  const testValues = [
+    { input: '2px solid #000', output: 2 },
+    { input: 'solid 3px red', output: 3 },
+    { input: 'rgb(0, 0, 0) solid 3px', output: 3 },
+    { input: 'solid rgba(10, 20, 30, 0.5) 4px', output: 4 },
+    { input: 'none', output: 0 },
+  ]
+
+  testValues.forEach(({ input, output }) => {
+    it(`parses border width of "${input}"`, () => {
+      chai.expect(borderParser(input)).to.equal(output)
+    })
+  })
+})
 
 describe('shorthandParser', () => {
   const directions = ['top', 'right', 'bottom', 'left']

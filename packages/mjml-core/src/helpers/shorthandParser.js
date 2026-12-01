@@ -25,5 +25,10 @@ export default function shorthandParser(cssValue, direction) {
 }
 
 export function borderParser(border) {
-  return parseInt(get(border.match(/(?:(?:^| )(\d+))/), 1), 10) || 0
+  return (
+    parseInt(
+      get(border.replace(/\([^)]*\)/g, '').match(/(?:(?:^| )(\d+))/), 1),
+      10,
+    ) || 0
+  )
 }

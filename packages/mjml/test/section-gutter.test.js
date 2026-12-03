@@ -1,7 +1,112 @@
+/* eslint-disable max-classes-per-file */
 const chai = require('chai')
+const { BodyComponent, components, registerComponent } = require('mjml-core')
 const mjml = require('../lib')
 
 describe('mj-section gutter', function () {
+  it('ignores raw children when calculating column gutters in sections and groups', async function () {
+    const columns = `
+      <mj-column width="200px"><mj-text>One</mj-text></mj-column>
+      <mj-raw><!-- between --></mj-raw>
+      <mj-column width="200px"><mj-text>Two</mj-text></mj-column>
+      <mj-column width="200px"><mj-text>Three</mj-text></mj-column>
+    `
+    const input = (group) => `
+      <mjml><mj-body>
+        <mj-section gutter="23px" gutter--responsive="40px" direction="rtl">
+          <mj-raw><!-- header --></mj-raw>
+          ${group ? '<mj-group>' : ''}
+          <mj-raw><!-- before --></mj-raw>
+          ${columns}
+          <mj-raw><!-- after --></mj-raw>
+          ${group ? '</mj-group>' : ''}
+          <mj-raw><!-- footer --></mj-raw>
+        </mj-section>
+      </mj-body></mjml>
+    `
+
+    const results = await Promise.all([false, true].map((group) => mjml(input(group))))
+    results.forEach(({ html, errors }, index) => {
+      chai.expect(errors).to.eql([])
+      chai.expect(html).to.include('<!-- header -->')
+      chai.expect(html).to.include('<!-- between -->')
+      chai.expect(html).to.include('<!-- footer -->')
+      chai.expect(html).to.include('mj-column-gutter-3-1-px-23-rtl')
+      chai.expect(html).to.include('mj-column-gutter-3-2-px-23-rtl')
+      chai.expect(html).to.include('mj-column-gutter-3-3-px-23-rtl')
+      chai.expect(html).to.include('mj-column-px-185')
+      chai.expect(html).to.include('mj-column-px-184')
+      if (index === 0) {
+        chai.expect(html).to.include('width:100%;padding:0px 0px 20px 0px;')
+        chai.expect(html).to.include('width:100%;padding:20px 0px 0px 0px;')
+        chai.expect(html).to.include(
+          '.mj-column-gutter-3-1-px-23-rtl { padding: 0px 0px 0px 12px !important; }',
+        )
+        chai.expect(html).to.include(
+          '.mj-column-gutter-3-3-px-23-rtl { padding: 0px 11px 0px 0px !important; }',
+        )
+      }
+    })
+  })
+
+  it('does not add outer gutter to a single column surrounded by raw content', async function () {
+    const { html, errors } = await mjml(`
+      <mjml><mj-body><mj-section gutter="20px">
+        <mj-raw><!-- header --></mj-raw>
+        <mj-column><mj-text>Only</mj-text></mj-column>
+        <mj-raw><!-- footer --></mj-raw>
+      </mj-section></mj-body></mjml>
+    `)
+    chai.expect(errors).to.eql([])
+    chai.expect(html).to.include('mj-column-per-100')
+    chai.expect(html).to.include('width:100%;padding:0px 0px 0px 0px;')
+    chai.expect(html).to.include('mj-column-gutter-1-1-per-3-333333')
+  })
+
+  it('excludes section header and footer components from column and group sizing', async function () {
+    class SectionBoundary extends BodyComponent {
+      render() {
+        return this.getContent()
+      }
+    }
+    class SectionHeader extends SectionBoundary {}
+    class SectionFooter extends SectionBoundary {}
+    SectionHeader.componentName = 'mj-section-header'
+    SectionFooter.componentName = 'mj-section-footer'
+    SectionHeader.endingTag = true
+    SectionFooter.endingTag = true
+
+    const previousHeader = components['mj-section-header']
+    const previousFooter = components['mj-section-footer']
+    registerComponent(SectionHeader)
+    registerComponent(SectionFooter)
+    try {
+      const results = await Promise.all([false, true].map((group) => mjml(`
+          <mjml><mj-body><mj-section gutter="4%">
+            <mj-section-header>HEADER</mj-section-header>
+            ${group ? '<mj-group>' : ''}
+            <mj-column><mj-text>One</mj-text></mj-column>
+            <mj-column><mj-text>Two</mj-text></mj-column>
+            ${group ? '</mj-group>' : ''}
+            <mj-section-footer>FOOTER</mj-section-footer>
+          </mj-section></mj-body></mjml>
+        `, { validationLevel: 'skip' })))
+      results.forEach(({ html }, index) => {
+        chai.expect(html).to.include('HEADER')
+        chai.expect(html).to.include('FOOTER')
+        chai.expect(html).to.include('mj-column-per-48')
+        chai.expect(html).to.include('mj-column-gutter-2-1-per-4')
+        chai.expect(html).to.include('mj-column-gutter-2-2-per-4')
+        if (index === 1) chai.expect(html).to.include('mj-column-per-100')
+      })
+    } finally {
+      if (previousHeader) components['mj-section-header'] = previousHeader
+      else delete components['mj-section-header']
+      if (previousFooter) components['mj-section-footer'] = previousFooter
+      else delete components['mj-section-footer']
+    }
+  })
+
   it('should apply responsive-only gutter without adding desktop spacing', async function () {
     const input = `
       <mjml>

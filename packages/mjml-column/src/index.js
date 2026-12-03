@@ -414,6 +414,7 @@ export default class MjColumn extends BodyComponent {
   }
 
   getDesktopGutterClassName() {
+    const { sibling, index } = this.getGutterPosition()
     const gutterUnit = this.getDesktopUnit()
     const gutter = this.getNormalizedGutterValue(gutterUnit)
     const gutterUnitToken = gutterUnit === '%' ? 'per' : gutterUnit
@@ -425,7 +426,23 @@ export default class MjColumn extends BodyComponent {
       .toString()
       .replace('.', '-')
 
-    return `mj-column-gutter-${this.props.sibling}-${this.props.index + 1}-${gutterUnitToken}-${gutterToken}${directionToken}`
+    return `mj-column-gutter-${sibling}-${index + 1}-${gutterUnitToken}-${gutterToken}${directionToken}`
+  }
+
+  getGutterPosition() {
+    const { gutterChildren } = this.context
+    const { index, sibling } = this.props
+
+    if (!gutterChildren) return { index, sibling }
+
+    const columns = gutterChildren
+      .map((child, childIndex) => (child.tagName === 'mj-column' ? childIndex : -1))
+      .filter((childIndex) => childIndex !== -1)
+
+    const columnIndex = columns.indexOf(index)
+    return columnIndex === -1
+      ? { index, sibling }
+      : { index: columnIndex, sibling: columns.length }
   }
 
   getDesktopUnit() {
@@ -437,7 +454,7 @@ export default class MjColumn extends BodyComponent {
   }
 
   getWidthWithGutter(gutterSource) {
-    const { sibling, index } = this.props
+    const { sibling, index } = this.getGutterPosition()
     const { parsedWidth, unit } = this.getParsedWidth()
 
     if (!gutterSource) {
@@ -520,7 +537,9 @@ export default class MjColumn extends BodyComponent {
   }
 
   getDesktopPaddingValues(unit, gutterSource = this.context.gutter) {
-    const { first, last, sibling } = this.props
+    const { index, sibling } = this.getGutterPosition()
+    const first = index === 0
+    const last = index + 1 === sibling
     const { direction } = this.context
     const gutter = this.getNormalizedGutterValue(unit, gutterSource)
     const normalizedGutter =
@@ -562,7 +581,9 @@ export default class MjColumn extends BodyComponent {
   }
 
   getMobilePaddingValues() {
-    const { first, last } = this.props
+    const { index, sibling } = this.getGutterPosition()
+    const first = index === 0
+    const last = index + 1 === sibling
     const responsiveGutter = this.context.gutterResponsive
     const gutterSource =
       responsiveGutter != null && responsiveGutter !== ''

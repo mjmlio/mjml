@@ -6,13 +6,27 @@ Sections are rows within your email. They will be used to structure the layout.
 <mjml>
   <mj-body>
     <mj-section full-width="full-width" background-color="red">
-      <!-- Your columns go here -->
+      <mj-section-header>
+        <mj-text>Section heading</mj-text>
+      </mj-section-header>
+      <mj-column>
+        <mj-text>Column content</mj-text>
+      </mj-column>
+      <mj-section-footer>
+        <mj-button href="https://example.com">Call to action</mj-button>
+      </mj-section-footer>
     </mj-section>
   </mj-body>
 </mjml>
 ```
 
 The `full-width` attribute will be used to manage the background width. Setting it will change the width of the section from the default 600px to 100%.
+
+An optional `mj-section-header` and `mj-section-footer` can add full-width content before and after the section's columns. Each can contain the same components as `mj-column`, including `mj-raw`. Only one of each is allowed; the header must precede the columns and the footer must follow them. Without either tag, section output is unchanged.
+
+Both slots support `background-color`, `border`, `border-bottom`, `border-left`, `border-right`, `border-top`, `border-radius`, and `padding`. They also support `background-color--dark`, border-color `--dark` modifiers, and padding `--responsive` modifiers. Slot padding is unset by default; its horizontal padding and borders are accounted for when sizing slot contents.
+
+Gutters are calculated between direct columns within a section or group. Raw content, including HTML includes, does not add gutter spacing or affect the outer column edges.
 
 <div class="alert alert-note" role="alert">
   <p>Note</p>
@@ -103,3 +117,56 @@ The `full-width` attribute will be used to manage the background width. Setting 
 | padding-left--responsive          | `px` `%`                | section left padding                                                |               |
 | padding-right--responsive         | `px` `%`                | section right padding                                               |               |
 | padding-top--responsive           | `px` `%`                | section top padding                                                 |               |
+
+#### mj-section-header and mj-section-footer
+
+These tags share the following attributes:
+
+##### Attributes
+
+| attribute        | accepts           | description                                                      | default value |
+| ---------------- | ----------------- | ---------------------------------------------------------------- | ------------- |
+| background-color | CSS color formats | background color                                                 |               |
+| border           | string            | CSS border format                                                |               |
+| border-bottom    | string            | CSS bottom border format                                         |               |
+| border-left      | string            | CSS left border format                                           |               |
+| border-radius    | string            | border radius                                                    |               |
+| border-right     | string            | CSS right border format                                          |               |
+| border-top       | string            | CSS top border format                                            |               |
+| css-class        | string            | class name added to the slot table                               |               |
+| direction        | `ltr` `rtl`       | text direction for slot content; child direction can override it |               |
+| gap              | `px`              | spacing between the slot and the columns                         |               |
+| padding          | `px` `%`          | slot padding, supports up to 4 parameters                        |               |
+| padding-bottom   | `px` `%`          | slot bottom padding                                              |               |
+| padding-left     | `px` `%`          | slot left padding                                                |               |
+| padding-right    | `px` `%`          | slot right padding                                               |               |
+| padding-top      | `px` `%`          | slot top padding                                                 |               |
+
+##### Modifiers
+
+###### Dark-mode
+
+| attribute                 | accepts           | description                              | default value |
+| ------------------------- | ----------------- | ---------------------------------------- | ------------- |
+| background-color--dark    | CSS color formats | background color in dark mode            |               |
+| border-color--dark        | CSS color formats | border color in dark mode for all sides  |               |
+| border-bottom-color--dark | CSS color formats | bottom border color in dark mode         |               |
+| border-left-color--dark   | CSS color formats | left border color in dark mode           |               |
+| border-right-color--dark  | CSS color formats | right border color in dark mode          |               |
+| border-top-color--dark    | CSS color formats | top border color in dark mode            |               |
+
+<div class="alert alert-note" role="alert">
+  <p>Note</p>
+  <p>All <code>--dark</code> modifier attributes require <code>support-dark-mode="true"</code> to be set on the <code>&lt;mjml&gt;</code> tag to work effectively in all supported clients.</p>
+</div>
+
+###### Responsive
+
+| attribute                  | accepts  | description                                 | default value |
+| -------------------------- | -------- | ------------------------------------------- | ------------- |
+| gap--responsive            | `px`     | responsive spacing between slot and columns |               |
+| padding--responsive        | `px` `%` | slot padding, supports up to 4 parameters   |               |
+| padding-bottom--responsive | `px` `%` | slot bottom padding                         |               |
+| padding-left--responsive   | `px` `%` | slot left padding                           |               |
+| padding-right--responsive  | `px` `%` | slot right padding                          |               |
+| padding-top--responsive    | `px` `%` | slot top padding                            |               |

@@ -129,6 +129,37 @@ describe('mj-section header and footer', () => {
     chai.expect($('.header-text > div').attr('style')).to.include('text-align:left')
     chai.expect($('.header-rtl > div').attr('style')).to.include('text-align:right')
     chai.expect($('.footer-text > div').attr('style')).to.include('text-align:right')
+    chai.expect($('table.header > tbody > tr > td > table').attr('dir')).to.equal('ltr')
+    chai.expect($('table.footer > tbody > tr > td > table').attr('dir')).to.equal('rtl')
+  })
+
+  it('inherits document direction independently of section column order', async () => {
+    const cases = [
+      { document: 'ltr', order: 'rtl', direction: 'ltr', align: 'left', outlookDir: undefined },
+      { document: 'rtl', order: 'ltr', direction: 'rtl', align: 'right', outlookDir: 'rtl' },
+    ]
+    const results = await Promise.all(cases.map(({ document, order }) => mjml(`
+      <mjml direction="${document}"><mj-body>
+        <mj-section column-order="${order}">
+          <mj-section-header css-class="header"><mj-text>Header</mj-text></mj-section-header>
+          <mj-column><mj-text>Column</mj-text></mj-column>
+          <mj-section-footer css-class="footer"><mj-text>Footer</mj-text></mj-section-footer>
+        </mj-section>
+      </mj-body></mjml>
+    `)))
+
+    results.forEach(({ html, errors }, index) => {
+      const { direction, align, outlookDir } = cases[index]
+      const $ = load(html)
+      chai.expect(errors).to.eql([])
+      ;['header', 'footer'].forEach((slot) => {
+        const table = $(`table.${slot}`)
+        chai.expect(table.attr('style')).to.include(`direction:${direction};`)
+        chai.expect(table.attr('style')).to.include(`text-align:${align};`)
+        chai.expect(table.attr('dir')).to.equal(outlookDir)
+        chai.expect(table.find('table').first().attr('dir')).to.equal(outlookDir)
+      })
+    })
   })
 
   it('keeps CSS direction when Outlook classic support is disabled', async () => {
@@ -148,6 +179,7 @@ describe('mj-section header and footer', () => {
 
     chai.expect(errors).to.eql([])
     chai.expect($('table.header').attr('dir')).to.equal(undefined)
+    chai.expect($('table.header table').first().attr('dir')).to.equal(undefined)
     chai.expect($('table.header').attr('style')).to.include('direction:rtl')
   })
 

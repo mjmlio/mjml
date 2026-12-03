@@ -154,13 +154,12 @@ class MjSectionSlot extends BodyComponent {
 
   getChildContext() {
     const { box } = this.getBoxWidths()
-    const globalData = this.context?.globalData
 
     return {
       ...this.context,
       containerWidth: `${box}px`,
       contentDirection: this.getAttribute('direction'),
-      direction: globalData?.dir === 'rtl' ? 'rtl' : undefined,
+      direction: this.resolvedDirection,
     }
   }
 
@@ -182,11 +181,8 @@ class MjSectionSlot extends BodyComponent {
         'border-top': this.getAttribute('border-top'),
         ...(hasBorderRadius && { 'border-collapse': 'separate' }),
         ...(isHeader ? { 'margin-bottom': gap } : { 'margin-top': gap }),
-        'text-align': 'left',
-        ...(this.getAttribute('direction') && {
-          direction: this.getAttribute('direction'),
-          'text-align': this.isRtl ? 'right' : 'left',
-        }),
+        'text-align': this.isRtl ? 'right' : 'left',
+        direction: this.resolvedDirection || 'ltr',
         width: '100%',
       },
       td: {
@@ -308,11 +304,14 @@ class MjSectionSlot extends BodyComponent {
             })}
           >
             <table
-              border="0"
-              cellpadding="0"
-              cellspacing="0"
-              width="100%"
-              role="none"
+              ${this.htmlAttributes({
+                border: '0',
+                cellpadding: '0',
+                cellspacing: '0',
+                dir: this.getOutlookDir(),
+                width: '100%',
+                role: 'none',
+              })}
             >
               ${this.renderChildrenRows()}
             </table>

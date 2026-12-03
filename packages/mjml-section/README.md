@@ -24,10 +24,6 @@ The `full-width` attribute will be used to manage the background width. Setting 
 
 An optional `mj-section-header` and `mj-section-footer` can add full-width content before and after the section's columns. Each can contain the same components as `mj-column`, including `mj-raw`. Only one of each is allowed; the header must precede the columns and the footer must follow them. Without either tag, section output is unchanged.
 
-Both slots support `background-color`, `border`, `border-bottom`, `border-left`, `border-right`, `border-top`, `border-radius`, and `padding`. They also support `background-color--dark`, border-color `--dark` modifiers, and padding `--responsive` modifiers. Slot padding is unset by default; its horizontal padding and borders are accounted for when sizing slot contents.
-
-Gutters are calculated between direct columns within a section or group. Raw content, including HTML includes, does not add gutter spacing or affect the outer column edges.
-
 <div class="alert alert-note" role="alert">
   <p>Note</p>
   <p>To invert the order in which columns display in the desktop view, first setup your columns in the order you want them to appear stacked in the mobile view and then add <code>column-order="rtl"</code> to the <code>mj-section</code> tag.</p>

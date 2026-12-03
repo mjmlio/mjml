@@ -1,8 +1,33 @@
 const chai = require('chai')
 const { load } = require('cheerio')
+const { BodyComponent, components, registerComponent } = require('mjml-core')
+const Section = require('../../mjml-section')
 const mjml = require('../lib')
 
 describe('mj-section header and footer', () => {
+  it('preserves the CommonJS section constructor and exposes both slots', async () => {
+    class CustomSection extends Section {}
+
+    chai.expect(CustomSection.prototype).to.be.instanceOf(BodyComponent)
+    chai.expect(Section.SectionHeader.componentName).to.equal('mj-section-header')
+    chai.expect(Section.SectionFooter.componentName).to.equal('mj-section-footer')
+
+    const previous = components['mj-section']
+    try {
+      registerComponent(Section)
+      chai.expect(components['mj-section']).to.equal(Section)
+    } finally {
+      components['mj-section'] = previous
+    }
+
+    // Node's ESM resolver requires the extension on relative imports.
+    // eslint-disable-next-line import/extensions
+    const imported = await import('../../mjml-section/lib/index.js')
+    chai.expect(imported.default).to.equal(Section)
+    chai.expect(imported.SectionHeader).to.equal(Section.SectionHeader)
+    chai.expect(imported.SectionFooter).to.equal(Section.SectionFooter)
+  })
+
   it('renders full-width header and footer slots around columns', async () => {
     const { html, errors } = await mjml(`
       <mjml>

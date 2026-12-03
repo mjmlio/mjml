@@ -73,6 +73,7 @@ export default class MjGroup extends BodyComponent {
       containerWidth,
       nonRawSiblings: children.length,
       isInGroup: true,
+      gutterChildren: children,
       direction: this.getColumnOrder() || this.context.direction,
     }
   }

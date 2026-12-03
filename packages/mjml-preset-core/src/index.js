@@ -23,7 +23,7 @@ import Divider from 'mjml-divider'
 import Group from 'mjml-group'
 import Image from 'mjml-image'
 import Raw from 'mjml-raw'
-import Section from 'mjml-section'
+import Section, { SectionHeader, SectionFooter } from 'mjml-section'
 import Spacer from 'mjml-spacer'
 import Text from 'mjml-text'
 import Table from 'mjml-table'
@@ -49,6 +49,8 @@ const components = [
 
   Raw,
   Section,
+  SectionHeader,
+  SectionFooter,
   Spacer,
   Text,
   Table,

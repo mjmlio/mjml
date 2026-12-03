@@ -243,6 +243,7 @@ export class BodyComponent extends Component {
       renderer = (component) => component.render(),
       attributes = {},
       rawXML = false,
+      excludedSiblingTags = [],
     } = options
 
     children = children || this.props.children
@@ -262,7 +263,9 @@ export class BodyComponent extends Component {
       c.isRawElement(),
     )
     const nonRawSiblings = children.filter(
-      (child) => !find(rawComponents, (c) => c.getTagName() === child.tagName),
+      (child) =>
+        !excludedSiblingTags.includes(child.tagName) &&
+        !find(rawComponents, (c) => c.getTagName() === child.tagName),
     ).length
 
     let output = ''

@@ -1,6 +1,10 @@
 import { BodyComponent } from 'mjml-core'
 
 import widthParser from 'mjml-core/lib/helpers/widthParser'
+import {
+  roundGutterPercentage,
+  floorGutterPercentage,
+} from 'mjml-core/lib/helpers/gutterPercentages'
 
 export default class MjColumn extends BodyComponent {
   static componentName = 'mj-column'
@@ -46,7 +50,9 @@ export default class MjColumn extends BodyComponent {
     const allPaddings = paddings + borders + innerBorders
 
     let containerWidth =
-      this.getAttribute('width') ||
+      (this.context.groupOuterWidth && this.hasColumnGutter()
+        ? this.getParsedWidth(true)
+        : this.getAttribute('width')) ||
       `${parseFloat(parentWidth) / nonRawSiblings}px`
 
     const { unit, parsedWidth } = widthParser(containerWidth, {
@@ -112,7 +118,7 @@ export default class MjColumn extends BodyComponent {
       },
       tdOutlook: {
         'vertical-align': this.getAttribute('vertical-align'),
-        width: this.getWidthAsPixel(),
+        width: this.getOutlookWidth(),
         ...outlookGutterStyles,
       },
       gutter: {
@@ -179,14 +185,38 @@ export default class MjColumn extends BodyComponent {
     return `${MjColumn.normalizePxValue(parsedWidth)}px`
   }
 
+  getOutlookWidth() {
+    if (!this.hasColumnGutter() || this.usesSlotWidths()) {
+      return this.getWidthAsPixel()
+    }
+
+    const { parsedWidth, unit } = this.getParsedWidth()
+    const { sibling, index } = this.getGutterPosition()
+    const width = unit === '%'
+      ? (parseFloat(this.context.containerWidth) * parsedWidth) / 100
+      : parsedWidth
+    const gutter = MjColumn.normalizePxValue(this.getNormalizedGutterValue('px'))
+    const reducedWidth = Math.max(0, MjColumn.normalizeUnitValue(
+      width - (gutter * (sibling - 1)) / sibling,
+    ))
+    const contentWidth = MjColumn.distributePxWidth(reducedWidth, sibling, index)
+    const { left, right } = this.getDesktopPaddingValues('px')
+    return `${contentWidth + left + right}px`
+  }
+
   getParsedWidth(toString) {
     const { nonRawSiblings } = this.props
 
     const width = this.getAttribute('width') || `${100 / nonRawSiblings}%`
 
-    const { unit, parsedWidth } = widthParser(width, {
+    let { unit, parsedWidth } = widthParser(width, {
       parseFloatToInt: false,
     })
+
+    if (this.context.isInGroup && this.context.groupOuterWidth && this.hasColumnGutter() && unit === 'px') {
+      parsedWidth = (parsedWidth / parseFloat(this.context.groupOuterWidth)) * 100
+      unit = '%'
+    }
 
     if (toString) {
       return `${parsedWidth}${unit}`
@@ -246,6 +276,7 @@ export default class MjColumn extends BodyComponent {
   }
 
   getDesktopGutterClassName() {
+    const { sibling, index, previousIsGroup, nextIsGroup } = this.getGutterPosition()
     const gutterUnit = this.getDesktopUnit()
     const gutter = this.getNormalizedGutterValue(gutterUnit)
     const gutterUnitToken = gutterUnit === '%' ? 'per' : gutterUnit
@@ -257,7 +288,41 @@ export default class MjColumn extends BodyComponent {
       .toString()
       .replace('.', '-')
 
-    return `mj-column-gutter-${this.props.sibling}-${this.props.index + 1}-${gutterUnitToken}-${gutterToken}${directionToken}`
+    const neighborToken = previousIsGroup || nextIsGroup
+      ? `-group-${previousIsGroup ? 1 : 0}${nextIsGroup ? 1 : 0}`
+      : ''
+    const groupToken = this.context.isInGroup && sibling > 2 ? '-inner' : ''
+    return `mj-column-gutter-${sibling}-${index + 1}-${gutterUnitToken}-${gutterToken}${directionToken}${neighborToken}${groupToken}`
+  }
+
+  getGutterPosition() {
+    const { gutterChildren, isInGroup, components } = this.context
+    const { index, sibling, first, last } = this.props
+    if (!gutterChildren) return { index, sibling, first, last }
+
+    if (isInGroup && this.hasColumnGutter()) {
+      const nonRawChildren = gutterChildren.filter(
+        (child) => !components[child.tagName]?.isRawElement(),
+      )
+      const position = gutterChildren.slice(0, index).filter(
+        (child) => !components[child.tagName]?.isRawElement(),
+      ).length
+      return {
+        index: position,
+        sibling: nonRawChildren.length,
+        first: position === 0,
+        last: position === nonRawChildren.length - 1,
+      }
+    }
+
+    return {
+      index,
+      sibling,
+      first,
+      last,
+      previousIsGroup: gutterChildren[index - 1]?.tagName === 'mj-group',
+      nextIsGroup: gutterChildren[index + 1]?.tagName === 'mj-group',
+    }
   }
 
   getDesktopUnit() {
@@ -265,7 +330,7 @@ export default class MjColumn extends BodyComponent {
   }
 
   getDesktopWidth() {
-    const { sibling, index } = this.props
+    const { sibling, index } = this.getGutterPosition()
     const { parsedWidth, unit } = this.getParsedWidth()
 
     if (!this.hasColumnGutter()) {
@@ -276,23 +341,32 @@ export default class MjColumn extends BodyComponent {
     }
 
     const gutter = this.getNormalizedGutterValue(unit)
-    const reduction = (gutter * (sibling - 1)) / sibling
+    const padding = this.usesSlotWidths() ? this.getDesktopPaddingValues(unit) : null
+    let reduction = padding ? padding.left + padding.right : (gutter * (sibling - 1)) / sibling
+    if (!padding && unit === '%') {
+      const totalPadding = Array.from({ length: sibling }, (_, childIndex) => {
+        const values = this.getDesktopPaddingValues(unit, {
+          sibling,
+          index: childIndex,
+          first: childIndex === 0,
+          last: childIndex + 1 === sibling,
+        })
+        return Math.round(values.left * 100) + Math.round(values.right * 100)
+      }).reduce((sum, value) => sum + value, 0)
+      reduction = totalPadding / (100 * sibling)
+    }
 
     const reducedWidth = Math.max(0, MjColumn.normalizeUnitValue(parsedWidth - reduction))
 
     if (unit === 'px') {
-      const floorWidth = Math.floor(reducedWidth)
-      const fractional = reducedWidth - floorWidth
-      const extraPixels = Math.max(0, Math.min(sibling, Math.round(sibling * fractional)))
-
       return {
-        parsedWidth: floorWidth + (index < extraPixels ? 1 : 0),
+        parsedWidth: MjColumn.distributePxWidth(reducedWidth, sibling, index),
         unit,
       }
     }
 
     return {
-      parsedWidth: reducedWidth,
+      parsedWidth: floorGutterPercentage(reducedWidth),
       unit,
     }
   }
@@ -301,8 +375,33 @@ export default class MjColumn extends BodyComponent {
     return Number(parseFloat(value).toFixed(6))
   }
 
+  usesSlotWidths() {
+    const { gutterChildren, containerWidth, isInGroup, components } = this.context
+    const children = isInGroup && gutterChildren
+      ? gutterChildren.filter((child) => !components[child.tagName]?.isRawElement())
+      : gutterChildren
+    if (!children || children.some((child) =>
+      !['mj-column', 'mj-group'].includes(child.tagName))) return false
+    if (children.some((child) => child.tagName === 'mj-group')) return true
+
+    const widths = children.map((child) => {
+      const width = child.attributes.width || child.globalAttributes?.width ||
+        `${100 / this.props.nonRawSiblings}%`
+      const { unit, parsedWidth } = widthParser(width, { parseFloatToInt: false })
+      return unit === '%' ? (parseFloat(containerWidth) * parsedWidth) / 100 : parsedWidth
+    })
+    return widths.some((width) => width !== widths[0])
+  }
+
   static normalizePxValue(value) {
     return Math.round(parseFloat(value))
+  }
+
+  static distributePxWidth(value, sibling, index) {
+    const floorWidth = Math.floor(value)
+    const fractional = value - floorWidth
+    const extraPixels = Math.max(0, Math.min(sibling, Math.round(sibling * fractional)))
+    return floorWidth + (index < extraPixels ? 1 : 0)
   }
 
   getNormalizedGutterValue(targetUnit) {
@@ -338,18 +437,43 @@ export default class MjColumn extends BodyComponent {
     return gutter != null && gutter !== ''
   }
 
-  getDesktopPaddingValues(unit) {
-    const { first, last, sibling } = this.props
+  getDesktopPaddingValues(unit, position = this.getGutterPosition()) {
+    const values = this.getUnroundedDesktopPaddingValues(unit, position)
+    if (unit !== '%') return values
+    return {
+      top: roundGutterPercentage(values.top),
+      right: roundGutterPercentage(values.right),
+      bottom: roundGutterPercentage(values.bottom),
+      left: roundGutterPercentage(values.left),
+    }
+  }
+
+  getUnroundedDesktopPaddingValues(unit, position) {
+    const { first, last, sibling, index } = position
     const { direction } = this.context
     const gutter = this.getNormalizedGutterValue(unit)
-    const normalizedGutter =
-      unit === 'px' ? MjColumn.normalizePxValue(gutter) : gutter
     const isPx = unit === 'px'
+    const normalizedGutter = isPx ? MjColumn.normalizePxValue(gutter) : gutter
+    const isRTL = direction === 'rtl'
+    if (this.context.isInGroup) {
+      const visualIndex = isRTL ? sibling - index - 1 : index
+      const left = (normalizedGutter * visualIndex) / sibling
+      const right = (normalizedGutter * (sibling - visualIndex - 1)) / sibling
+      return {
+        top: 0,
+        right: isPx && visualIndex < sibling - 1
+          ? normalizedGutter - MjColumn.normalizePxValue(
+            (normalizedGutter * (visualIndex + 1)) / sibling,
+          )
+          : right,
+        bottom: 0,
+        left: isPx ? MjColumn.normalizePxValue(left) : left,
+      }
+    }
     const halfLeading = isPx ? Math.ceil(normalizedGutter / 2) : normalizedGutter / 2
     const halfTrailing = isPx
       ? Math.floor(normalizedGutter / 2)
       : normalizedGutter / 2
-    const isRTL = direction === 'rtl'
 
     if (sibling === 1) {
       return {
@@ -379,18 +503,42 @@ export default class MjColumn extends BodyComponent {
   }
 
   getMobilePaddingValues() {
-    const { first, last } = this.props
+    const { first, last, index, previousIsGroup, nextIsGroup } = this.getGutterPosition()
     const gutter = this.getNormalizedGutterValue('%')
     const half = gutter / 2
+    const top = previousIsGroup ? this.getGroupMobileGutter(index - 1) : half
+    const bottom = nextIsGroup ? this.getGroupMobileGutter(index + 1) : half
 
     // On mobile: gutter appears as vertical spacing between stacked columns,
     // but not on outer left/right edges
     return {
-      top: first ? 0 : half,
+      top: first ? 0 : top,
       right: 0,
-      bottom: last ? 0 : half,
+      bottom: last ? 0 : bottom,
       left: 0,
     }
+  }
+
+  getGroupMobileGutter(index) {
+    const { gutter, gutterChildren, components } = this.context
+    const { unit, parsedWidth } = widthParser(gutter, { parseFloatToInt: false })
+    if (unit === '%') return parsedWidth
+
+    const group = gutterChildren[index]
+    const Group = components[group.tagName]
+    const groupComponent = new Group({
+      ...group,
+      context: this.context,
+      props: {
+        nonRawSiblings: this.props.nonRawSiblings,
+        first: index === 0,
+        last: index + 1 === this.props.sibling,
+        index,
+        sibling: this.props.sibling,
+      },
+    })
+    const { containerWidth } = groupComponent.getChildContext()
+    return (parsedWidth / parseFloat(containerWidth)) * 100
   }
 
   static formatPadding(top, right, bottom, left, unit) {
@@ -402,17 +550,16 @@ export default class MjColumn extends BodyComponent {
       )}px`
     }
 
-    return `${MjColumn.normalizeUnitValue(top)}${unit} ${MjColumn.normalizeUnitValue(
+    return `${roundGutterPercentage(top)}${unit} ${roundGutterPercentage(
       right,
-    )}${unit} ${MjColumn.normalizeUnitValue(bottom)}${unit} ${
-      MjColumn.normalizeUnitValue(left)
+    )}${unit} ${roundGutterPercentage(bottom)}${unit} ${
+      roundGutterPercentage(left)
     }${unit}`
   }
 
   getDesktopPadding() {
     const unit = this.getDesktopUnit()
     const { top, right, bottom, left } = this.getDesktopPaddingValues(unit)
-
     return MjColumn.formatPadding(top, right, bottom, left, unit)
   }
 
@@ -431,6 +578,12 @@ export default class MjColumn extends BodyComponent {
 
     // Group columns don't stack on mobile, so maintain desktop horizontal padding
     if (isInGroup) {
+      if (this.getDesktopUnit() === 'px') {
+        const { top, right, bottom, left } = this.getDesktopPaddingValues('%')
+        return {
+          padding: MjColumn.formatPadding(top, right, bottom, left, '%'),
+        }
+      }
       return {
         padding: this.getDesktopPadding(),
       }
@@ -555,7 +708,6 @@ export default class MjColumn extends BodyComponent {
 
   render() {
     const defaultClass = this.getColumnClass()
-
     let classesName = defaultClass
 
     if (this.hasColumnGutter()) {

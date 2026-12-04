@@ -22,6 +22,39 @@ const percentageLayout = (html, selector, desktop = false) => {
 }
 
 describe('mj-section gutter', function () {
+  it('uses the rounded pixel gutter for Outlook content widths', async function () {
+    await Promise.all([
+      { gutter: '2.1%', direction: 'ltr', grouped: false, gap: 13 },
+      { gutter: '2.1%', direction: 'rtl', grouped: true, gap: 13 },
+      { gutter: '2.05%', direction: 'rtl', grouped: false, gap: 12 },
+      { gutter: '2.05%', direction: 'ltr', grouped: true, gap: 12 },
+    ].map(async ({ gutter, direction, grouped, gap }) => {
+      const columns = '<mj-column /><mj-column /><mj-column />'
+      const children = grouped ? `<mj-group direction="${direction}">${columns}</mj-group>` : columns
+      const { html, errors } = await mjml(`
+        <mjml><mj-body><mj-section gutter="${gutter}" direction="${direction}">
+          ${children}
+        </mj-section></mj-body></mjml>
+      `)
+      chai.expect(errors).to.eql([])
+      const cells = Array.from(html.matchAll(
+        /<td (?:class="" )?style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+      ), ([, width, right, left]) => ({
+        width: Number(width),
+        right: Number(right),
+        left: Number(left),
+      }))
+      chai.expect(cells).to.have.lengthOf(3)
+      const visualCells = direction === 'rtl' ? cells.reverse() : cells
+      visualCells.slice(0, -1).forEach((cell, index) => {
+        chai.expect(cell.right + visualCells[index + 1].left).to.equal(gap)
+      })
+      chai.expect(visualCells.reduce((sum, cell) => sum + cell.width, 0)).to.equal(600)
+      const contentWidths = visualCells.map((cell) => cell.width - cell.left - cell.right)
+      chai.expect(Math.max(...contentWidths) - Math.min(...contentWidths)).to.be.at.most(1)
+    }))
+  })
+
   it('keeps Outlook group gutters and total cell widths balanced after pixel rounding', async function () {
     await Promise.all([
       { gutter: '15px', direction: 'ltr' },

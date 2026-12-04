@@ -190,15 +190,16 @@ export default class MjColumn extends BodyComponent {
       return this.getWidthAsPixel()
     }
 
-    const { parsedWidth, unit } = this.getDesktopWidth(false)
+    const { parsedWidth, unit } = this.getParsedWidth()
     const { sibling, index } = this.getGutterPosition()
-    const contentWidth = unit === '%'
-      ? MjColumn.distributePxWidth(
-        (parseFloat(this.context.containerWidth) * parsedWidth) / 100,
-        sibling,
-        index,
-      )
+    const width = unit === '%'
+      ? (parseFloat(this.context.containerWidth) * parsedWidth) / 100
       : parsedWidth
+    const gutter = MjColumn.normalizePxValue(this.getNormalizedGutterValue('px'))
+    const reducedWidth = Math.max(0, MjColumn.normalizeUnitValue(
+      width - (gutter * (sibling - 1)) / sibling,
+    ))
+    const contentWidth = MjColumn.distributePxWidth(reducedWidth, sibling, index)
     const { left, right } = this.getDesktopPaddingValues('px')
     return `${contentWidth + left + right}px`
   }
@@ -328,7 +329,7 @@ export default class MjColumn extends BodyComponent {
     return this.getParsedWidth().unit
   }
 
-  getDesktopWidth(roundPercentages = true) {
+  getDesktopWidth() {
     const { sibling, index } = this.getGutterPosition()
     const { parsedWidth, unit } = this.getParsedWidth()
 
@@ -342,7 +343,7 @@ export default class MjColumn extends BodyComponent {
     const gutter = this.getNormalizedGutterValue(unit)
     const padding = this.usesSlotWidths() ? this.getDesktopPaddingValues(unit) : null
     let reduction = padding ? padding.left + padding.right : (gutter * (sibling - 1)) / sibling
-    if (!padding && unit === '%' && roundPercentages) {
+    if (!padding && unit === '%') {
       const totalPadding = Array.from({ length: sibling }, (_, childIndex) => {
         const values = this.getDesktopPaddingValues(unit, {
           sibling,
@@ -365,7 +366,7 @@ export default class MjColumn extends BodyComponent {
     }
 
     return {
-      parsedWidth: roundPercentages ? floorGutterPercentage(reducedWidth) : reducedWidth,
+      parsedWidth: floorGutterPercentage(reducedWidth),
       unit,
     }
   }

@@ -1,0 +1,388 @@
+name: Prepare release
+run-name: Prepare release ${{ inputs.version || inputs.release_type }} on ${{ inputs.branch }}${{ inputs.dry_run && ' (dry run)' || '' }}
+# Always started from master ("Use workflow from: master"). Checks out the
+# release branch chosen below, bumps and verifies it, then, after approval in
+# the release environment, commits and tags it there and creates a draft GitHub
+# Release. Nothing is published to npm here: run "Publish to npm" for the new
+# tag afterwards, which also makes the draft public.
+#
+# Settings are read from the release branch itself:
+#   .nvmrc                                   Node.js version (default 24.x)
+#   lerna.json command.publish.distTag       npm tag for stable releases of a
+#                                            maintenance line, e.g. latest-4
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Release branch to release from'
+        required: true
+        default: 'master'
+        type: choice
+        # Add a branch here to make it releasable.
+        options:
+          - master
+          - 4.x
+          - 6.x
+      version:
+        description: 'Exact version, e.g. 6.0.0-alpha.2. Overrides release_type and preid when set'
+        required: false
+        type: string
+      release_type:
+        description: 'Version bump type (pre* types and prerelease use preid)'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - prepatch
+          - preminor
+          - premajor
+          - prerelease
+      preid:
+        description: 'Prerelease identifier'
+        required: true
+        default: 'beta'
+        type: choice
+        options:
+          - alpha
+          - beta
+          - rc
+      dist_tag:
+        description: 'npm dist-tag. Empty: automatic (latest or the branch maintenance tag for stable; experimental/beta/next for alpha/beta/rc)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Bump and verify only: no commit, tag or publish'
+        required: true
+        default: false
+        type: boolean
+permissions: {}
+# One real release at a time across Prepare release and Publish to npm. Dry
+# runs get their own group: they don't wait for a release or take its place.
+concurrency:
+  group: ${{ inputs.dry_run && format('npm-release-dry-run-{0}', github.run_id) || 'npm-release' }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  # Pins the commit and reads the branch settings. Runs no dependency code, so
+  # the jobs that push can trust its outputs.
+  settings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.settings.outputs.sha }}
+      current_version: ${{ steps.settings.outputs.current_version }}
+      node_version: ${{ steps.settings.outputs.node_version }}
+      maintenance_dist_tag: ${{ steps.settings.outputs.maintenance_dist_tag }}
+    steps:
+      - name: Require master
+        if: ${{ github.ref != 'refs/heads/master' }}
+        run: |
+          echo "::error::Start Prepare release with \"Use workflow from: master\" and pick the release branch in the form"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+      - name: Read release settings
+        id: settings
+        run: |
+          NODE_VERSION=24.x
+          if [ -f .nvmrc ]; then
+            NODE_VERSION=$(tr -d '[:space:]' < .nvmrc)
+          fi
+          if [[ ! "$NODE_VERSION" =~ ^v?[0-9]+(\.[0-9x]+){0,2}$ ]]; then
+            echo "::error::Invalid Node.js version in .nvmrc: $NODE_VERSION"
+            exit 1
+          fi
+          CURRENT_VERSION=$(jq -r '.version' lerna.json)
+          if [[ ! "$CURRENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version in lerna.json: $CURRENT_VERSION"
+            exit 1
+          fi
+          MAINTENANCE_DIST_TAG=$(jq -r '.command.publish.distTag // empty' lerna.json)
+          {
+            # Later jobs use this exact commit, even if the branch moves.
+            echo "sha=$(git rev-parse HEAD)"
+            echo "current_version=$CURRENT_VERSION"
+            echo "node_version=$NODE_VERSION"
+            echo "maintenance_dist_tag=$MAINTENANCE_DIST_TAG"
+          } >> "$GITHUB_OUTPUT"
+
+  # Computes the new version with lerna. Runs dependency code, so it gets read
+  # access only, and its only output is re-checked by the tag job.
+  prepare:
+    needs: settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.settings.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.settings.outputs.node_version }}
+          package-manager-cache: false
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - name: Bump version
+        id: bump
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          PREID: ${{ inputs.preid }}
+        run: |
+          BUMP="$RELEASE_TYPE"
+          if [ -n "$VERSION_INPUT" ]; then
+            BUMP="${VERSION_INPUT#v}"
+            if [[ ! "$BUMP" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Invalid version: $VERSION_INPUT"
+              exit 1
+            fi
+          fi
+          yarn -s lerna version "$BUMP" --preid "$PREID" --no-push --no-git-tag-version --yes --no-private --force-publish
+          NEW_VERSION=$(jq -r '.version' lerna.json)
+          if git rev-parse --quiet --verify "refs/tags/v$NEW_VERSION" > /dev/null; then
+            echo "::error::Tag v$NEW_VERSION already exists"
+            exit 1
+          fi
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+      - run: git diff -- lerna.json packages > release.patch
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-patch
+          path: release.patch
+          if-no-files-found: error
+          retention-days: 7
+
+  # Fails before anything is tagged if the version can't get a valid dist-tag.
+  # Runs the script from master, not from the release branch.
+  dist_tag:
+    needs: [settings, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      dist_tag: ${{ steps.resolve.outputs.dist_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Resolve dist-tag
+        id: resolve
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIST_TAG_INPUT: ${{ inputs.dist_tag }}
+          MAINTENANCE_DIST_TAG: ${{ needs.settings.outputs.maintenance_dist_tag }}
+        run: bash .github/scripts/resolve-dist-tag.sh
+      - name: Summarize release
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CURRENT_VERSION: ${{ needs.settings.outputs.current_version }}
+          DIST_TAG: ${{ steps.resolve.outputs.dist_tag }}
+          BRANCH: ${{ inputs.branch }}
+          SHA: ${{ needs.settings.outputs.sha }}
+          NODE_VERSION: ${{ needs.settings.outputs.node_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "### Release v$VERSION (from $CURRENT_VERSION)"
+            echo "- Branch: \`$BRANCH\` at \`$SHA\`"
+            echo "- npm dist-tag: \`$DIST_TAG\`"
+            echo "- Node.js: \`$NODE_VERSION\`"
+            echo "- Dry run: $DRY_RUN"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Builds and tests the bump from prepare. Runs dependency code, so its only
+  # output, the fingerprint of the tested bump, is only compared by the tag job.
+  verify:
+    needs: [settings, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      bump_sha256: ${{ steps.apply.outputs.bump_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.settings.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.settings.outputs.node_version }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release-patch
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - name: Apply version bump
+        id: apply
+        run: |
+          git apply "$RUNNER_TEMP/release-patch/release.patch"
+          echo "bump_sha256=$(git diff -- lerna.json packages | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - run: yarn build
+      - run: yarn build-browser
+      - run: yarn lint
+      - run: yarn test
+
+  # Has write access, so it runs no dependency code: no yarn install. It only
+  # trusts the settings job; the version from prepare is checked again here.
+  # Waits for approval in the release environment before pushing anything.
+  tag:
+    needs: [settings, prepare, dist_tag, verify]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.settings.outputs.sha }}
+          fetch-depth: 0
+      - name: Check commit and version
+        env:
+          SHA: ${{ needs.settings.outputs.sha }}
+          BRANCH: ${{ inputs.branch }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CURRENT_VERSION: ${{ needs.settings.outputs.current_version }}
+          VERSION_INPUT: ${{ inputs.version }}
+          MAINTENANCE_DIST_TAG: ${{ needs.settings.outputs.maintenance_dist_tag }}
+        run: |
+          # Only a commit already on the release branch can be tagged and pushed.
+          if ! git merge-base --is-ancestor "$SHA" "origin/$BRANCH"; then
+            echo "::error::$SHA is not on $BRANCH"
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version: $VERSION"
+            exit 1
+          fi
+          # An exact version from the form must come out unchanged.
+          if [ -n "$VERSION_INPUT" ] && [ "$VERSION" != "${VERSION_INPUT#v}" ]; then
+            echo "::error::Computed version $VERSION doesn't match the requested ${VERSION_INPUT#v}"
+            exit 1
+          fi
+          # The new version must move forward: X.Y.Z at least the current one
+          # (6.0.0-alpha.2 → 6.0.0 keeps 6.0.0), and never the same version.
+          if [ "$VERSION" = "$CURRENT_VERSION" ]; then
+            echo "::error::Version $VERSION is the current version"
+            exit 1
+          fi
+          CORE="${VERSION%%-*}"
+          CURRENT_CORE="${CURRENT_VERSION%%-*}"
+          NEWEST_CORE=$(printf '%s\n%s\n' "$CURRENT_CORE" "$CORE" | sort -V | tail -n 1)
+          if [ "$NEWEST_CORE" != "$CORE" ]; then
+            echo "::error::Version $VERSION is older than the current $CURRENT_VERSION"
+            exit 1
+          fi
+          # Catches a mistyped exact version: a maintenance line keeps its
+          # major (no 6.0.0 from 4.x), others move up by one major at most.
+          MAJOR="${VERSION%%.*}"
+          CURRENT_MAJOR="${CURRENT_VERSION%%.*}"
+          if [ -n "$MAINTENANCE_DIST_TAG" ] && [ "$MAJOR" != "$CURRENT_MAJOR" ]; then
+            echo "::error::$BRANCH only releases $CURRENT_MAJOR.x versions, not $VERSION"
+            exit 1
+          fi
+          if [ "$MAJOR" -gt $((CURRENT_MAJOR + 1)) ]; then
+            echo "::error::Version $VERSION skips a major version (current is $CURRENT_VERSION)"
+            exit 1
+          fi
+      - name: Commit & tag release
+        env:
+          TAG: v${{ needs.prepare.outputs.version }}
+          BRANCH: ${{ inputs.branch }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          VERIFIED_BUMP_SHA256: ${{ needs.verify.outputs.bump_sha256 }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # Only the checked version is used, and the bump is done with jq alone.
+          jq --arg version "$VERSION" '.version = $version' lerna.json > lerna.json.new
+          mv lerna.json.new lerna.json
+          for PACKAGE_JSON_PATH in packages/*/package.json; do
+            jq --arg version "$VERSION" '
+              def bump_internal: with_entries(if .key | test("^mjml(-|$)") then .value = $version else . end);
+              .version = $version
+              | if .dependencies then .dependencies |= bump_internal else . end
+              | if .devDependencies then .devDependencies |= bump_internal else . end
+            ' "$PACKAGE_JSON_PATH" > "$PACKAGE_JSON_PATH.new"
+            mv "$PACKAGE_JSON_PATH.new" "$PACKAGE_JSON_PATH"
+          done
+          # The bump committed here must be the one verify built and tested.
+          BUMP_SHA256=$(git diff -- lerna.json packages | sha256sum | cut -d ' ' -f 1)
+          if [ "$BUMP_SHA256" != "$VERIFIED_BUMP_SHA256" ]; then
+            echo "::error::The version bump differs from the one verified (lerna and jq disagree)"
+            exit 1
+          fi
+          # Tag and branch are pushed together, so a tag on the remote means
+          # this already succeeded ("Re-run failed jobs" after a later step failed).
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG is already pushed"
+            exit 0
+          fi
+          git add lerna.json packages/*/package.json
+          git commit -m "$TAG"
+          RELEASE_COMMIT=$(git rev-parse HEAD)
+          # The tag marks exactly the verified commit plus the bump.
+          git tag -a "$TAG" -m "$TAG"
+          # Bring the release commit into the branch: a fast-forward if the
+          # branch hasn't moved, else a merge commit, so the tag is always in the
+          # branch history (git describe finds it for the next release notes).
+          git fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          git checkout -q -B release-branch "origin/$BRANCH"
+          git merge --no-edit -m "Merge $TAG into $BRANCH" "$RELEASE_COMMIT"
+          # Both refs or neither: no tag left behind if the branch push is refused.
+          git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/$TAG"
+      # A draft is only visible to maintainers and notifies nobody. Publish to
+      # npm makes it public once the packages are on npm, so the notes can be
+      # reviewed or edited in between.
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.prepare.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists"
+            exit 0
+          fi
+          RELEASE_FLAGS=(--draft --verify-tag --generate-notes --title "$TAG")
+          # Notes since the previous tag on the same release line (4.18.1 since
+          # 4.18.0), not since whatever release GitHub would pick.
+          PREVIOUS_TAG=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2> /dev/null || true)
+          if [ -n "$PREVIOUS_TAG" ]; then
+            RELEASE_FLAGS+=(--notes-start-tag "$PREVIOUS_TAG")
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            RELEASE_FLAGS+=(--prerelease)
+          fi
+          gh release create "$TAG" "${RELEASE_FLAGS[@]}"
+      # Publishing is a separate workflow, started by hand when ready.
+      - name: Show next step
+        env:
+          TAG: v${{ needs.prepare.outputs.version }}
+          DIST_TAG: ${{ needs.dist_tag.outputs.dist_tag }}
+        run: |
+          {
+            echo "### Tagged $TAG"
+            echo "- A draft GitHub Release was created: review or edit its notes if needed."
+            echo "- Next: Actions → **Publish to npm** → Use workflow from \`master\` → tag \`$TAG\`"
+            echo "  (npm dist-tag will be \`$DIST_TAG\` unless you set one). It makes the draft public."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,278 @@
+name: Publish to npm
+run-name: Publish ${{ inputs.tag }}${{ inputs.dry_run && ' (dry run)' || '' }}
+# Always started by hand from master ("Use workflow from: master") once the
+# Prepare release workflow has created the tag; also used to retry a failed publish.
+# Checks out the release tag, builds and packs it, publishes to npm after
+# approval in the npm-publish environment, then makes the draft GitHub Release
+# created by Prepare release public.
+# npm trusted publishing checks this file name (publish.yml): renaming it
+# means updating the trusted publisher of every package on npm.
+#
+# Settings are read from the tagged commit (.nvmrc, lerna.json
+# command.publish.distTag), like in prepare-release.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v4.18.1'
+        required: true
+        type: string
+      dist_tag:
+        description: 'npm dist-tag. Empty: automatic (same rules as Prepare release)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Run npm publish --dry-run and skip the GitHub Release'
+        required: true
+        default: false
+        type: boolean
+permissions: {}
+# One real release at a time across Prepare release and Publish to npm. Dry
+# runs get their own group: they don't wait for a release or take its place.
+concurrency:
+  group: ${{ inputs.dry_run && format('npm-release-dry-run-{0}', github.run_id) || 'npm-release' }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  # Pins the tagged commit and reads its settings. Runs no dependency code, so
+  # the later jobs can trust its outputs.
+  settings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.settings.outputs.sha }}
+      version: ${{ steps.settings.outputs.version }}
+      node_version: ${{ steps.settings.outputs.node_version }}
+      maintenance_dist_tag: ${{ steps.settings.outputs.maintenance_dist_tag }}
+    steps:
+      - name: Check inputs
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Start Publish with \"Use workflow from: master\" and type the tag in the form"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid tag: $TAG (expected vX.Y.Z)"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Read release settings
+        id: settings
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          VERSION=$(jq -r '.version' lerna.json)
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG doesn't match lerna.json version $VERSION"
+            exit 1
+          fi
+          NODE_VERSION=24.x
+          if [ -f .nvmrc ]; then
+            NODE_VERSION=$(tr -d '[:space:]' < .nvmrc)
+          fi
+          if [[ ! "$NODE_VERSION" =~ ^v?[0-9]+(\.[0-9x]+){0,2}$ ]]; then
+            echo "::error::Invalid Node.js version in .nvmrc: $NODE_VERSION"
+            exit 1
+          fi
+          MAINTENANCE_DIST_TAG=$(jq -r '.command.publish.distTag // empty' lerna.json)
+          {
+            # Later jobs use this exact commit, even if the tag is moved.
+            echo "sha=$(git rev-parse HEAD)"
+            echo "version=$VERSION"
+            echo "node_version=$NODE_VERSION"
+            echo "maintenance_dist_tag=$MAINTENANCE_DIST_TAG"
+          } >> "$GITHUB_OUTPUT"
+
+  # Builds the tarballs. Runs dependency code, so it gets read access only and
+  # sets no outputs; the publish job checks the tarballs it produces.
+  build:
+    needs: settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.settings.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ needs.settings.outputs.node_version }}
+          package-manager-cache: false
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn build
+      - run: yarn build-browser
+      - name: Pack packages
+        run: |
+          mkdir release
+          yarn -s lerna ls --toposort --json --loglevel silent > packages.json
+          # lerna publish used to add the root license to each package.
+          jq -r '.[] | [.name, .version, .location] | @tsv' packages.json | while IFS=$'\t' read -r NAME VERSION LOCATION; do
+            cp LICENSE.md "$LOCATION/LICENSE.md"
+            TARBALL=$(cd "$LOCATION" && npm pack --silent --pack-destination "$GITHUB_WORKSPACE/release")
+            printf '%s\t%s\t%s\n' "$NAME" "$VERSION" "$TARBALL" >> release/manifest.tsv
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Same rules as during Prepare release, checked again because Publish can be started
+  # by hand. Runs the script from master, not from the tag.
+  dist_tag:
+    needs: settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      dist_tag: ${{ steps.resolve.outputs.dist_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Resolve dist-tag
+        id: resolve
+        env:
+          VERSION: ${{ needs.settings.outputs.version }}
+          DIST_TAG_INPUT: ${{ inputs.dist_tag }}
+          MAINTENANCE_DIST_TAG: ${{ needs.settings.outputs.maintenance_dist_tag }}
+        run: bash .github/scripts/resolve-dist-tag.sh
+      - name: Summarize release
+        env:
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ needs.settings.outputs.sha }}
+          DIST_TAG: ${{ steps.resolve.outputs.dist_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "### Publish $TAG"
+            echo "- Commit: \`$SHA\`"
+            echo "- npm dist-tag: \`$DIST_TAG\`"
+            echo "- Dry run: $DRY_RUN"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [settings, build, dist_tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: npm-publish
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      # Always Node 24, whatever the release line builds with: npm 11.5.1+ is
+      # required. registry-url must stay unset: its .npmrc token entry
+      # interferes with the OIDC exchange.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Publish packages to NPM
+        env:
+          DIST_TAG: ${{ needs.dist_tag.outputs.dist_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_VERSION: ${{ needs.settings.outputs.version }}
+        run: |
+          PUBLISH_FLAGS=(--tag "$DIST_TAG")
+          if [ "$DRY_RUN" = "true" ]; then
+            PUBLISH_FLAGS+=(--dry-run)
+          fi
+          # The manifest comes from the build job, where dependencies run, so
+          # don't trust it: npm runs lifecycle scripts when given a directory.
+          # Check every entry first, so a bad one can't leave a partial release.
+          while IFS=$'\t' read -r NAME VERSION TARBALL <&3; do
+            if [[ ! "$NAME" =~ ^mjml(-[a-z0-9-]+)?$ ]] || [ "$VERSION" != "$RELEASE_VERSION" ]; then
+              echo "::error::Invalid release manifest entry"
+              exit 1
+            fi
+            if [[ ! "$TARBALL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$ ]] || [ ! -f "./release/$TARBALL" ] || [ -L "./release/$TARBALL" ]; then
+              echo "::error::Invalid release tarball"
+              exit 1
+            fi
+            # A skipped package keeps its dist-tag, so it must already match:
+            # otherwise the run would succeed with npm on the wrong version.
+            PUBLISHED_VERSION=$(npm view "$NAME@$VERSION" version 2> /dev/null || true)
+            if [ "$PUBLISHED_VERSION" = "$VERSION" ]; then
+              TAGGED_VERSION=$(npm view "$NAME" "dist-tags.$DIST_TAG" 2> /dev/null || true)
+              if [ "$TAGGED_VERSION" != "$VERSION" ]; then
+                echo "::error::$NAME@$VERSION is already published, but $DIST_TAG points to ${TAGGED_VERSION:-nothing}"
+                exit 1
+              fi
+            fi
+          done 3< release/manifest.tsv
+          # Already published packages are skipped, so a failed run can resume
+          # with "Re-run failed jobs" or a new run for the same tag.
+          while IFS=$'\t' read -r NAME VERSION TARBALL <&3; do
+            PUBLISHED_VERSION=$(npm view "$NAME@$VERSION" version 2> /dev/null || true)
+            if [ "$PUBLISHED_VERSION" = "$VERSION" ]; then
+              echo "Skipping $NAME@$VERSION: already published"
+              continue
+            fi
+            npm publish "./release/$TARBALL" --ignore-scripts "${PUBLISH_FLAGS[@]}"
+          done 3< release/manifest.tsv
+
+  # Runs last, so a GitHub Release always means the version is on npm.
+  github-release:
+    needs: [settings, dist_tag, publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Full history with tags, to find the previous tag of this release line.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Makes public the draft created by the Prepare release workflow, keeping any
+      # edits made to its notes. Creates the Release only if no draft exists
+      # (e.g. it was deleted, or the tag was made by hand).
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.settings.outputs.version }}
+          VERSION: ${{ needs.settings.outputs.version }}
+          DIST_TAG: ${{ needs.dist_tag.outputs.dist_tag }}
+        run: |
+          # "Latest" on GitHub follows npm: only for the latest dist-tag.
+          if [ "$DIST_TAG" = "latest" ]; then
+            LATEST_FLAG=--latest
+          else
+            LATEST_FLAG=--latest=false
+          fi
+          IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2> /dev/null || true)
+          if [ "$IS_DRAFT" = "true" ]; then
+            gh release edit "$TAG" --draft=false "$LATEST_FLAG"
+          elif [ "$IS_DRAFT" = "false" ]; then
+            echo "GitHub Release $TAG is already public"
+          else
+            RELEASE_FLAGS=(--verify-tag --generate-notes --title "$TAG" "$LATEST_FLAG")
+            # Notes since the previous tag on the same release line (4.18.1
+            # since 4.18.0), not since whatever release GitHub would pick.
+            PREVIOUS_TAG=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2> /dev/null || true)
+            if [ -n "$PREVIOUS_TAG" ]; then
+              RELEASE_FLAGS+=(--notes-start-tag "$PREVIOUS_TAG")
+            fi
+            if [[ "$VERSION" == *-* ]]; then
+              RELEASE_FLAGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "${RELEASE_FLAGS[@]}"
+          fi

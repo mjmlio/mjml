@@ -22,6 +22,48 @@ const percentageLayout = (html, selector, desktop = false) => {
 }
 
 describe('mj-section gutter', function () {
+  it('ignores raw elements when calculating grouped gutters and Outlook widths', async function () {
+    const raw = '<mj-raw><!-- group marker --></mj-raw>'
+    const cases = [
+      { columns: ['<mj-column />', '<mj-column />'], direction: 'ltr' },
+      { columns: ['<mj-column />', '<mj-column />', '<mj-column />'], direction: 'rtl' },
+      {
+        columns: ['<mj-column width="20%" />', '<mj-column width="30%" />', '<mj-column width="50%" />'],
+        direction: 'rtl',
+      },
+    ]
+
+    await Promise.all(cases.map(async ({ columns, direction }) => {
+      const render = async (children) => mjml(`
+        <mjml><mj-body><mj-section gutter="20px">
+          <mj-group css-class="raw-test" direction="${direction}">${children}</mj-group>
+        </mj-section></mj-body></mjml>
+      `)
+      const [baseline, withRaw] = await Promise.all([
+        render(columns.join('')),
+        render(`${raw}${columns.join(raw)}${raw}`),
+      ])
+      chai.expect(baseline.errors).to.eql([])
+      chai.expect(withRaw.errors).to.eql([])
+      chai.expect(withRaw.html).to.include('<!-- group marker -->')
+
+      const groupColumns = (html) => {
+        const $ = load(html)
+        return $('.raw-test').children('div').toArray().map((element) => ({
+          class: $(element).attr('class'),
+          style: $(element).attr('style'),
+        }))
+      }
+      const outlookCells = (html) =>
+        html.match(/<td style="vertical-align:top;width:[^"]*"/g)
+
+      chai.expect(groupColumns(withRaw.html)).to.eql(groupColumns(baseline.html))
+      chai.expect(outlookCells(withRaw.html)).to.eql(outlookCells(baseline.html))
+      const layout = percentageLayout(withRaw.html, '.raw-test')
+      chai.expect(layout.flat().reduce((sum, value) => sum + value, 0)).to.be.at.most(10000)
+    }))
+  })
+
   it('prevents client rounding from overflowing grouped columns while preserving equal widths', async function () {
     const { html, errors } = await mjml(`
       <mjml><mj-body>

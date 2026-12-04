@@ -295,9 +295,24 @@ export default class MjColumn extends BodyComponent {
   }
 
   getGutterPosition() {
-    const { gutterChildren } = this.context
+    const { gutterChildren, isInGroup, components } = this.context
     const { index, sibling, first, last } = this.props
     if (!gutterChildren) return { index, sibling, first, last }
+
+    if (isInGroup && this.hasColumnGutter()) {
+      const nonRawChildren = gutterChildren.filter(
+        (child) => !components[child.tagName]?.isRawElement(),
+      )
+      const position = gutterChildren.slice(0, index).filter(
+        (child) => !components[child.tagName]?.isRawElement(),
+      ).length
+      return {
+        index: position,
+        sibling: nonRawChildren.length,
+        first: position === 0,
+        last: position === nonRawChildren.length - 1,
+      }
+    }
 
     return {
       index,
@@ -360,12 +375,15 @@ export default class MjColumn extends BodyComponent {
   }
 
   usesSlotWidths() {
-    const { gutterChildren, containerWidth } = this.context
-    if (!gutterChildren || gutterChildren.some((child) =>
+    const { gutterChildren, containerWidth, isInGroup, components } = this.context
+    const children = isInGroup && gutterChildren
+      ? gutterChildren.filter((child) => !components[child.tagName]?.isRawElement())
+      : gutterChildren
+    if (!children || children.some((child) =>
       !['mj-column', 'mj-group'].includes(child.tagName))) return false
-    if (gutterChildren.some((child) => child.tagName === 'mj-group')) return true
+    if (children.some((child) => child.tagName === 'mj-group')) return true
 
-    const widths = gutterChildren.map((child) => {
+    const widths = children.map((child) => {
       const width = child.attributes.width || child.globalAttributes?.width ||
         `${100 / this.props.nonRawSiblings}%`
       const { unit, parsedWidth } = widthParser(width, { parseFloatToInt: false })

@@ -460,7 +460,11 @@ export default class MjColumn extends BodyComponent {
       const right = (normalizedGutter * (sibling - visualIndex - 1)) / sibling
       return {
         top: 0,
-        right: isPx ? MjColumn.normalizePxValue(right) : right,
+        right: isPx && visualIndex < sibling - 1
+          ? normalizedGutter - MjColumn.normalizePxValue(
+            (normalizedGutter * (visualIndex + 1)) / sibling,
+          )
+          : right,
         bottom: 0,
         left: isPx ? MjColumn.normalizePxValue(left) : left,
       }

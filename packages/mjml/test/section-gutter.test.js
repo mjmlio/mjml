@@ -22,6 +22,37 @@ const percentageLayout = (html, selector, desktop = false) => {
 }
 
 describe('mj-section gutter', function () {
+  it('keeps Outlook group gutters and total cell widths balanced after pixel rounding', async function () {
+    await Promise.all([
+      { gutter: '15px', direction: 'ltr' },
+      { gutter: '2.5%', direction: 'rtl' },
+    ].map(async ({ gutter, direction }) => {
+      const { html, errors } = await mjml(`
+        <mjml><mj-body><mj-section gutter="${gutter}">
+          <mj-group direction="${direction}">
+            <mj-column /><mj-column /><mj-column /><mj-column />
+          </mj-group>
+        </mj-section></mj-body></mjml>
+      `)
+      chai.expect(errors).to.eql([])
+      const cells = Array.from(html.matchAll(
+        /<td style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+      ), ([, width, right, left]) => ({
+        width: Number(width),
+        right: Number(right),
+        left: Number(left),
+      }))
+      chai.expect(cells).to.have.lengthOf(4)
+      const visualCells = direction === 'rtl' ? cells.reverse() : cells
+      visualCells.slice(0, -1).forEach((cell, index) => {
+        chai.expect(cell.right + visualCells[index + 1].left).to.equal(15)
+      })
+      chai.expect(visualCells.reduce((sum, cell) => sum + cell.width, 0)).to.equal(600)
+      const contentWidths = visualCells.map((cell) => cell.width - cell.left - cell.right)
+      chai.expect(Math.max(...contentWidths) - Math.min(...contentWidths)).to.be.at.most(1)
+    }))
+  })
+
   it('ignores raw elements when calculating grouped gutters and Outlook widths', async function () {
     const raw = '<mj-raw><!-- group marker --></mj-raw>'
     const cases = [

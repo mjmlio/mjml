@@ -50,6 +50,7 @@ export default class MjSection extends BodyComponent {
       containerWidth: `${box}px`,
       gap: this.getAttribute('gap'),
       gutter: this.getAttribute('gutter'),
+      gutterChildren: this.props.children,
       direction: this.getAttribute('direction'),
     }
   }

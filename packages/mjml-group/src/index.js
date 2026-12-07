@@ -1,6 +1,7 @@
 import { BodyComponent } from 'mjml-core'
 
 import widthParser from 'mjml-core/lib/helpers/widthParser'
+import gutterSlotWidths from 'mjml-core/lib/helpers/gutterSlotWidths'
 import {
   roundGutterPercentage,
   floorGutterPercentage,
@@ -46,11 +47,18 @@ export default class MjGroup extends BodyComponent {
     const { left, right } = this.getGutterPadding('%')
     containerWidth = `${Math.max(0, parseFloat(containerWidth) -
       ((left + right) * parseFloat(parentWidth)) / 100)}px`
+    const outlookPadding = this.getGutterPadding('px')
+    const groupOutlookInnerWidth = Math.max(
+      0,
+      parseFloat(this.getOutlookWidth()) - paddingSize -
+        outlookPadding.left - outlookPadding.right,
+    )
 
     return {
       ...this.context,
       containerWidth,
       groupOuterWidth,
+      groupOutlookInnerWidth,
       nonRawSiblings: children.length,
       isInGroup: true,
       gutterChildren: children,
@@ -73,7 +81,7 @@ export default class MjGroup extends BodyComponent {
       },
       tdOutlook: {
         'vertical-align': this.getAttribute('vertical-align'),
-        width: this.getWidthAsPixel(),
+        width: this.getOutlookWidth(),
         ...(this.hasColumnGutter() && { padding: this.getGutterPaddingString('px') }),
       },
     }
@@ -109,6 +117,20 @@ export default class MjGroup extends BodyComponent {
       return `${(parseFloat(containerWidth) * parsedWidth) / 100}px`
     }
     return `${parsedWidth}px`
+  }
+
+  getOutlookWidth() {
+    const { gutterChildren, containerWidth } = this.context
+    if (!this.hasColumnGutter() || !gutterChildren ||
+      gutterChildren.some((child) => !['mj-column', 'mj-group'].includes(child.tagName))) {
+      return this.getWidthAsPixel()
+    }
+
+    return `${gutterSlotWidths(
+      gutterChildren,
+      parseFloat(containerWidth),
+      this.props.nonRawSiblings,
+    )[this.props.index]}px`
   }
 
   getColumnClass() {

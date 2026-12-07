@@ -22,6 +22,426 @@ const percentageLayout = (html, selector, desktop = false) => {
 }
 
 describe('mj-section gutter', function () {
+  it('fits image and image-cell widths within Outlook gutter cells', async function () {
+    const cases = [
+      { gutter: '20px', direction: 'ltr', grouped: false },
+      { gutter: '20px', direction: 'ltr', grouped: false, widths: ['200px', '400px'] },
+      { gutter: '15px', direction: 'rtl', grouped: false },
+      { gutter: '2.1%', direction: 'ltr', grouped: true },
+      { gutter: '15px', direction: 'rtl', grouped: true, adjacent: true },
+      { gutter: '20px', direction: 'ltr', grouped: true, adjacent: true, widths: ['35%', '65%', '300px'] },
+    ]
+
+    await Promise.all(cases.map(async ({ gutter, direction, grouped, adjacent, widths = [] }) => {
+      const image = '<mj-image padding="0" width="400px" fluid-on-mobile="true" href="https://example.com" src="https://example.com/image.png" />'
+      const column = (index) => `<mj-column${widths[index] ? ` width="${widths[index]}"` : ''}>${image}</mj-column>`
+      const group = `<mj-group direction="${direction}">${column(0)}${column(1)}</mj-group>`
+      const children = grouped ? group + (adjacent ? column(2) : '') : column(0) + column(1)
+      const { html, errors } = await mjml(`
+        <mjml><mj-body><mj-section gutter="${gutter}" direction="${direction}">
+          ${children}
+        </mj-section></mj-body></mjml>
+      `)
+      chai.expect(errors).to.eql([])
+      const cells = Array.from(html.matchAll(
+        /<td (?:class="" )?style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+      )).map((match) => ({
+        width: Number(match[1]),
+        right: Number(match[2]),
+        left: Number(match[3]),
+      }))
+      const $ = load(html)
+      const images = $('img').toArray()
+      chai.expect(html.match(/<img\b/g)).to.have.lengthOf(images.length)
+      chai.expect(images).to.have.lengthOf(cells.length)
+      chai.expect(cells).to.have.lengthOf(adjacent ? 3 : 2)
+      images.forEach((imageElement, index) => {
+        const available = cells[index].width - cells[index].left - cells[index].right
+        const image = $(imageElement)
+        chai.expect(Number(image.attr('width'))).to.equal(available)
+        chai.expect(image.closest('td').attr('style')).to.include(`width:${available}px;`)
+        chai.expect(image.closest('td').attr('class')).to.include('mj-full-width-mobile')
+        chai.expect(image.closest('table').attr('class')).to.include('mj-full-width-mobile')
+        chai.expect(image.parent('a').attr('href')).to.equal('https://example.com')
+      })
+      chai.expect(html).to.include('table.mj-full-width-mobile { width: 100% !important; }')
+    }))
+  })
+
+  it('preserves smaller image widths and accounts for column and image padding and borders', async function () {
+    const { html, errors } = await mjml(`
+      <mjml><mj-body><mj-section gutter="20px">
+        <mj-column padding="10px" border="2px solid black" inner-border="3px solid black">
+          <mj-image width="400px" padding="0 5px" border="1px solid black" src="https://example.com/large.png" />
+          <mj-image width="100px" padding="0" src="https://example.com/small.png" />
+        </mj-column>
+        <mj-column />
+      </mj-section></mj-body></mjml>
+    `)
+    chai.expect(errors).to.eql([])
+    const $ = load(html)
+    const large = $('img[src="https://example.com/large.png"]')
+    const small = $('img[src="https://example.com/small.png"]')
+    chai.expect(large.attr('width')).to.equal('248')
+    chai.expect(large.closest('td').attr('style')).to.include('width:248px;')
+    chai.expect(small.attr('width')).to.equal('100')
+    chai.expect(small.closest('td').attr('style')).to.include('width:100px;')
+  })
+
+  it('does not change image sizing without a section gutter', async function () {
+    const { html, errors } = await mjml(`
+      <mjml><mj-body><mj-section>
+        <mj-column><mj-image padding="0" width="400px" src="https://example.com/image.png" /></mj-column>
+        <mj-column />
+      </mj-section></mj-body></mjml>
+    `)
+    chai.expect(errors).to.eql([])
+    const $ = load(html)
+    const image = $('img')
+    chai.expect(image).to.have.lengthOf(1)
+    chai.expect(image.attr('width')).to.equal('300')
+    chai.expect(image.closest('td').attr('style')).to.include('width:300px;')
+  })
+
+  it('uses the rounded pixel gutter for Outlook content widths', async function () {
+    await Promise.all([
+      { gutter: '2.1%', direction: 'ltr', grouped: false, gap: 13 },
+      { gutter: '2.1%', direction: 'rtl', grouped: true, gap: 13 },
+      { gutter: '2.05%', direction: 'rtl', grouped: false, gap: 12 },
+      { gutter: '2.05%', direction: 'ltr', grouped: true, gap: 12 },
+    ].map(async ({ gutter, direction, grouped, gap }) => {
+      const columns = '<mj-column /><mj-column /><mj-column />'
+      const children = grouped ? `<mj-group direction="${direction}">${columns}</mj-group>` : columns
+      const { html, errors } = await mjml(`
+        <mjml><mj-body><mj-section gutter="${gutter}" direction="${direction}">
+          ${children}
+        </mj-section></mj-body></mjml>
+      `)
+      chai.expect(errors).to.eql([])
+      const cells = Array.from(html.matchAll(
+        /<td (?:class="" )?style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+      ), ([, width, right, left]) => ({
+        width: Number(width),
+        right: Number(right),
+        left: Number(left),
+      }))
+      chai.expect(cells).to.have.lengthOf(3)
+      const visualCells = direction === 'rtl' ? cells.reverse() : cells
+      visualCells.slice(0, -1).forEach((cell, index) => {
+        chai.expect(cell.right + visualCells[index + 1].left).to.equal(gap)
+      })
+      chai.expect(visualCells.reduce((sum, cell) => sum + cell.width, 0)).to.equal(600)
+      const contentWidths = visualCells.map((cell) => cell.width - cell.left - cell.right)
+      chai.expect(Math.max(...contentWidths) - Math.min(...contentWidths)).to.be.at.most(1)
+    }))
+  })
+
+  it('keeps Outlook group gutters and total cell widths balanced after pixel rounding', async function () {
+    await Promise.all([
+      { gutter: '15px', direction: 'ltr' },
+      { gutter: '2.5%', direction: 'rtl' },
+    ].map(async ({ gutter, direction }) => {
+      const { html, errors } = await mjml(`
+        <mjml><mj-body><mj-section gutter="${gutter}">
+          <mj-group direction="${direction}">
+            <mj-column /><mj-column /><mj-column /><mj-column />
+          </mj-group>
+        </mj-section></mj-body></mjml>
+      `)
+      chai.expect(errors).to.eql([])
+      const cells = Array.from(html.matchAll(
+        /<td style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+      ), ([, width, right, left]) => ({
+        width: Number(width),
+        right: Number(right),
+        left: Number(left),
+      }))
+      chai.expect(cells).to.have.lengthOf(4)
+      const visualCells = direction === 'rtl' ? cells.reverse() : cells
+      visualCells.slice(0, -1).forEach((cell, index) => {
+        chai.expect(cell.right + visualCells[index + 1].left).to.equal(15)
+      })
+      chai.expect(visualCells.reduce((sum, cell) => sum + cell.width, 0)).to.equal(600)
+      const contentWidths = visualCells.map((cell) => cell.width - cell.left - cell.right)
+      chai.expect(Math.max(...contentWidths) - Math.min(...contentWidths)).to.be.at.most(1)
+    }))
+  })
+
+  it('accounts for rounded group padding in first-position Outlook child widths', async function () {
+    const { html, errors } = await mjml(`
+      <mjml><mj-body><mj-section gutter="15px">
+        <mj-group css-class="leading-group">
+          <mj-column /><mj-column />
+        </mj-group>
+        <mj-column />
+      </mj-section></mj-body></mjml>
+    `)
+
+    chai.expect(errors).to.eql([])
+    const outerMatch = html.match(
+      /leading-group-outlook" style="[^"]*width:(\d+)px[^"]*padding:0px (\d+)px 0px (\d+)px;/,
+    )
+    const childMatches = Array.from(html.matchAll(
+      /<td style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+    ))
+    const childCells = childMatches.map((match) => ({
+      width: Number(match[1]),
+      right: Number(match[2]),
+      left: Number(match[3]),
+    }))
+
+    chai.expect(outerMatch).to.not.equal(null)
+    chai.expect(Number(outerMatch[1])).to.equal(300)
+    chai.expect(Number(outerMatch[2])).to.equal(8)
+    chai.expect(childCells).to.have.lengthOf(2)
+    chai.expect(childCells[0].width + childCells[1].width).to.equal(292)
+    chai.expect(childCells[0].right + childCells[1].left).to.equal(15)
+  })
+
+  it('uses the rounded Outlook inner budget for mixed-width grouped columns', async function () {
+    const layouts = [
+      {
+        name: 'percentage',
+        columns: '<mj-column width="20%" /><mj-column width="30%" /><mj-column width="50%" />',
+        leading: [58, 88, 146],
+        trailing: [59, 88, 146],
+      },
+      {
+        name: 'pixel',
+        columns: '<mj-column width="60px" /><mj-column width="90px" /><mj-column width="150px" />',
+        leading: [58, 88, 146],
+        trailing: [59, 88, 146],
+      },
+    ]
+
+    await Promise.all(layouts.flatMap((layout) =>
+      ['ltr', 'rtl'].flatMap((direction) =>
+        ['leading', 'trailing'].map(async (position) => {
+          const group = `<mj-group css-class="mixed-group">${layout.columns}</mj-group>`
+          const column = '<mj-column />'
+          const children = position === 'leading'
+            ? `${group}${column}`
+            : `${column}${group}`
+          const { html, errors } = await mjml(`
+            <mjml><mj-body><mj-section gutter="15px" direction="${direction}">
+              ${children}
+            </mj-section></mj-body></mjml>
+          `)
+
+          chai.expect(errors).to.eql([])
+          const childMatches = Array.from(html.matchAll(
+            /<td style="vertical-align:top;width:(\d+)px;padding:[^"]+"/g,
+          ))
+          const childWidths = childMatches.map((match) => Number(match[1]))
+          const groupedWidths = position === 'leading'
+            ? childWidths.slice(0, 3)
+            : childWidths.slice(-3)
+          const innerWidth = position === 'leading' ? 292 : 293
+
+          chai.expect(groupedWidths).to.eql(layout[position])
+          chai.expect(groupedWidths.reduce((sum, width) => sum + width, 0))
+            .to.equal(innerWidth)
+        }),
+      ),
+    ))
+  })
+
+  it('rounds mixed section slots together without filling unused space', async function () {
+    const cases = [
+      { widths: ['20%', '70%', '10%'], box: 601 },
+      { widths: ['25%', '50%'], box: 601 },
+      { widths: ['120px', '30%', '50%'], box: 601 },
+      { widths: ['20%', '70%', '10%'], box: 579, section: 'padding="0 10px" border="1px solid black"' },
+    ]
+
+    await Promise.all(cases.flatMap(({ widths, box, section = '' }) =>
+      ['ltr', 'rtl'].map(async (direction) => {
+        const columns = widths.map((width) => `<mj-column width="${width}" />`).join('')
+        const { html, errors } = await mjml(`
+          <mjml><mj-body width="601px"><mj-section gutter="20px" direction="${direction}" ${section}>
+            ${columns}
+          </mj-section></mj-body></mjml>
+        `)
+        chai.expect(errors).to.eql([])
+        const cells = Array.from(html.matchAll(
+          /<td class="" style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+        )).map((match) => ({
+          width: Number(match[1]),
+          right: Number(match[2]),
+          left: Number(match[3]),
+        }))
+        const exact = widths.map((width) => width.endsWith('%')
+          ? (box * parseFloat(width)) / 100
+          : parseFloat(width))
+        chai.expect(cells).to.have.lengthOf(widths.length)
+        chai.expect(cells.reduce((sum, cell) => sum + cell.width, 0))
+          .to.equal(Math.round(exact.reduce((sum, width) => sum + width, 0)))
+        cells.forEach((cell, index) => {
+          chai.expect(Math.abs(cell.width - exact[index])).to.be.lessThan(1)
+        })
+        const visual = direction === 'rtl' ? cells.slice().reverse() : cells
+        visual.slice(0, -1).forEach((cell, index) => {
+          chai.expect(cell.right + visual[index + 1].left).to.equal(20)
+        })
+      }),
+    ))
+  })
+
+  it('preserves declared group slot totals and their rounded parent budget', async function () {
+    const layouts = [
+      { widths: ['25%', '50%'] },
+      { widths: ['20%', '30%', '50%'] },
+      { widths: ['60px', '90px', '150px'] },
+      { widths: ['25%', '150px'] },
+      { widths: ['100px', '150px', '250px'] },
+    ]
+    await Promise.all(layouts.flatMap(({ widths }) =>
+      ['ltr', 'rtl'].flatMap((direction) =>
+        ['leading', 'trailing'].flatMap((position) =>
+          [{ gutter: '15px', gap: 15 }, { gutter: '2.1%', gap: 6 }].map(async ({ gutter, gap }) => {
+            const columns = widths.map((width) => `<mj-column width="${width}" />`).join(
+              '<mj-raw><!-- marker --></mj-raw>',
+            )
+            const group = `<mj-group css-class="budget-group" direction="${direction}">${columns}</mj-group>`
+            const other = '<mj-column css-class="budget-other" />'
+            const children = position === 'leading' ? group + other : other + group
+            const { html, errors } = await mjml(`
+              <mjml><mj-body width="601px"><mj-section gutter="${gutter}" direction="${direction}">
+                ${children}
+              </mj-section></mj-body></mjml>
+            `)
+            chai.expect(errors).to.eql([])
+            const outer = html.match(
+              /class="budget-group-outlook" style="[^"]*width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/,
+            )
+            const otherCell = html.match(
+              /class="budget-other-outlook" style="[^"]*width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;/,
+            )
+            chai.expect(outer).to.not.equal(null)
+            chai.expect(otherCell).to.not.equal(null)
+            const outerWidth = Number(outer[1])
+            const innerWidth = outerWidth - Number(outer[2]) - Number(outer[3])
+            chai.expect(outerWidth + Number(otherCell[1])).to.equal(601)
+            const sectionCells = [
+              { right: Number(outer[2]), left: Number(outer[3]) },
+              { right: Number(otherCell[2]), left: Number(otherCell[3]) },
+            ]
+            if (position === 'trailing') sectionCells.reverse()
+            if (direction === 'rtl') sectionCells.reverse()
+            chai.expect(sectionCells[0].right + sectionCells[1].left)
+              .to.equal(gutter === '15px' ? 15 : 13)
+            const cells = Array.from(html.matchAll(
+              /<td style="vertical-align:top;width:(\d+)px;padding:0px (\d+)px 0px (\d+)px;"/g,
+            )).map((match) => ({
+              width: Number(match[1]),
+              right: Number(match[2]),
+              left: Number(match[3]),
+            }))
+            const exact = widths.map((width) => width.endsWith('%')
+              ? (innerWidth * parseFloat(width)) / 100
+              : (innerWidth * parseFloat(width)) / 300)
+            chai.expect(cells).to.have.lengthOf(widths.length)
+            chai.expect(cells.reduce((sum, cell) => sum + cell.width, 0))
+              .to.equal(Math.round(exact.reduce((sum, width) => sum + width, 0)))
+            cells.forEach((cell, index) => {
+              chai.expect(Math.abs(cell.width - exact[index])).to.be.lessThan(1)
+            })
+            const visual = direction === 'rtl' ? cells.slice().reverse() : cells
+            visual.slice(0, -1).forEach((cell, index) => {
+              chai.expect(cell.right + visual[index + 1].left).to.equal(gap)
+            })
+          }),
+        ),
+      ),
+    ))
+  })
+
+  it('shares rounded section slots with multiple groups and their Outlook children', async function () {
+    const { html, errors } = await mjml(`
+      <mjml><mj-body width="601px"><mj-section gutter="20px">
+        <mj-column width="20%" css-class="first-slot" />
+        <mj-group width="70%" css-class="middle-slot">
+          <mj-column width="25%" /><mj-column width="50%" />
+        </mj-group>
+        <mj-group width="10%" css-class="last-slot"><mj-column /></mj-group>
+      </mj-section></mj-body></mjml>
+    `)
+    chai.expect(errors).to.eql([])
+    const widths = ['first', 'middle', 'last'].map((name) => {
+      const match = html.match(new RegExp(
+        `class="${name}-slot-outlook" style="[^"]*width:(\\d+)px;padding:0px (\\d+)px 0px (\\d+)px;`,
+      ))
+      chai.expect(match).to.not.equal(null)
+      return { width: Number(match[1]), right: Number(match[2]), left: Number(match[3]) }
+    })
+    chai.expect(widths.map((cell) => cell.width)).to.eql([120, 421, 60])
+    chai.expect(widths.reduce((sum, cell) => sum + cell.width, 0)).to.equal(601)
+    chai.expect(widths[0].right + widths[1].left).to.equal(20)
+    chai.expect(widths[1].right + widths[2].left).to.equal(20)
+    const children = Array.from(html.matchAll(
+      /<td style="vertical-align:top;width:(\d+)px;padding:0px \d+px 0px \d+px;"/g,
+    )).map((match) => Number(match[1]))
+    chai.expect(children).to.eql([100, 201, 50])
+  })
+
+  it('uses resolved class widths when allocating grouped Outlook slots', async function () {
+    const { html, errors } = await mjml(`
+      <mjml>
+        <mj-head><mj-attributes><mj-class name="quarter" width="25%" /></mj-attributes></mj-head>
+        <mj-body><mj-section gutter="20px"><mj-group>
+          <mj-column mj-class="quarter" /><mj-column width="50%" />
+        </mj-group></mj-section></mj-body>
+      </mjml>
+    `)
+    chai.expect(errors).to.eql([])
+    const widths = Array.from(html.matchAll(
+      /<td style="vertical-align:top;width:(\d+)px;padding:[^"]+"/g,
+    )).map((match) => Number(match[1]))
+    chai.expect(widths).to.eql([150, 300])
+  })
+
+  it('ignores raw elements when calculating grouped gutters and Outlook widths', async function () {
+    const raw = '<mj-raw><!-- group marker --></mj-raw>'
+    const cases = [
+      { columns: ['<mj-column />', '<mj-column />'], direction: 'ltr' },
+      { columns: ['<mj-column />', '<mj-column />', '<mj-column />'], direction: 'rtl' },
+      {
+        columns: ['<mj-column width="20%" />', '<mj-column width="30%" />', '<mj-column width="50%" />'],
+        direction: 'rtl',
+      },
+    ]
+
+    await Promise.all(cases.map(async ({ columns, direction }) => {
+      const render = async (children) => mjml(`
+        <mjml><mj-body><mj-section gutter="20px">
+          <mj-group css-class="raw-test" direction="${direction}">${children}</mj-group>
+        </mj-section></mj-body></mjml>
+      `)
+      const [baseline, withRaw] = await Promise.all([
+        render(columns.join('')),
+        render(`${raw}${columns.join(raw)}${raw}`),
+      ])
+      chai.expect(baseline.errors).to.eql([])
+      chai.expect(withRaw.errors).to.eql([])
+      chai.expect(withRaw.html).to.include('<!-- group marker -->')
+
+      const groupColumns = (html) => {
+        const $ = load(html)
+        return $('.raw-test').children('div').toArray().map((element) => ({
+          class: $(element).attr('class'),
+          style: $(element).attr('style'),
+        }))
+      }
+      const outlookCells = (html) =>
+        html.match(/<td style="vertical-align:top;width:[^"]*"/g)
+
+      chai.expect(groupColumns(withRaw.html)).to.eql(groupColumns(baseline.html))
+      chai.expect(outlookCells(withRaw.html)).to.eql(outlookCells(baseline.html))
+      const layout = percentageLayout(withRaw.html, '.raw-test')
+      chai.expect(layout.flat().reduce((sum, value) => sum + value, 0)).to.be.at.most(10000)
+    }))
+  })
+
   it('prevents client rounding from overflowing grouped columns while preserving equal widths', async function () {
     const { html, errors } = await mjml(`
       <mjml><mj-body>

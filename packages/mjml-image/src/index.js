@@ -90,9 +90,16 @@ export default class MjImage extends BodyComponent {
       ? parseInt(this.getAttribute('width'), 10)
       : Infinity
 
-    const { box } = this.getBoxWidths()
+    const { box, paddings, borders } = this.getBoxWidths()
+    const { gutterContentWidth } = this.context
 
-    return min([box, width])
+    return min([
+      box,
+      width,
+      ...(gutterContentWidth == null
+        ? []
+        : [Math.max(0, gutterContentWidth - paddings - borders)]),
+    ])
   }
 
   renderImage() {

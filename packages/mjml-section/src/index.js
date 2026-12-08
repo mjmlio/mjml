@@ -1,5 +1,5 @@
-const Section = require('./Section')
-const { SectionHeader, SectionFooter } = require('./SectionHeaderFooter')
+import Section from './Section'
+import { SectionHeader, SectionFooter } from './SectionHeaderFooter'
 
 module.exports = Section
 module.exports.SectionHeader = SectionHeader

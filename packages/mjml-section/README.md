@@ -22,7 +22,7 @@ Sections are rows within your email. They will be used to structure the layout.
 
 The `full-width` attribute will be used to manage the background width. Setting it will change the width of the section from the default 600px to 100%.
 
-An optional `mj-section-header` and `mj-section-footer` can add full-width content before and after the section's columns. Each can contain the same components as `mj-column`, including `mj-raw`. Only one of each is allowed; the header must precede the columns and the footer must follow them. Without either tag, section output is unchanged.
+An optional `mj-section-header` and `mj-section-footer` can add content before and after the section's columns. Each spans the section's width and can contain the same components as `mj-column`, including `mj-raw`. Only one of each is allowed; the header must precede the columns and the footer must follow them. Without either tag, section output is unchanged.
 
 <div class="alert alert-note" role="alert">
   <p>Note</p>
@@ -130,7 +130,7 @@ These tags share the following attributes:
 | border-right     | string            | CSS right border format                                          |               |
 | border-top       | string            | CSS top border format                                            |               |
 | css-class        | string            | class name added to the slot table                               |               |
-| direction        | `ltr` `rtl`       | text direction for slot content; child direction can override it |               |
+| direction        | `ltr` `rtl`       | text direction for slot content; inherits the resolved content direction when unset, and child direction can override it | resolved content direction (`ltr` if unset) |
 | gap              | `px`              | spacing between the slot and the columns                         |               |
 | padding          | `px` `%`          | slot padding, supports up to 4 parameters                        |               |
 | padding-bottom   | `px` `%`          | slot bottom padding                                              |               |

@@ -14,6 +14,9 @@ import {
 } from 'mjml-core/lib/helpers/responsiveMode'
 
 const makeBackgroundString = flow(filter(identity), join(' '))
+const headerTag = 'mj-section-header'
+const footerTag = 'mj-section-footer'
+const slotTags = [headerTag, footerTag]
 
 function parseBackgroundPositionValue(position = 'top center') {
   const posSplit = String(position).split(' ')
@@ -280,14 +283,17 @@ export default class MjSection extends BodyComponent {
     return this.getAttribute('column-order') || this.getAttribute('direction')
   }
 
+  getSectionSlotIndexes() {
+    const { children } = this.props
+    return {
+      headerIndex: children.findIndex(({ tagName }) => tagName === headerTag),
+      footerIndex: children.findIndex(({ tagName }) => tagName === footerTag),
+    }
+  }
+
   getSectionContentChildren() {
     const { children } = this.props
-    const headerIndex = children.findIndex(
-      ({ tagName }) => tagName === 'mj-section-header',
-    )
-    const footerIndex = children.findIndex(
-      ({ tagName }) => tagName === 'mj-section-footer',
-    )
+    const { headerIndex, footerIndex } = this.getSectionSlotIndexes()
     const start = headerIndex === -1 ? 0 : headerIndex + 1
     const end = footerIndex === -1 ? children.length : footerIndex
 
@@ -521,12 +527,7 @@ export default class MjSection extends BodyComponent {
 
   renderWrappedChildren() {
     const { children } = this.props
-    const headerIndex = children.findIndex(
-      ({ tagName }) => tagName === 'mj-section-header',
-    )
-    const footerIndex = children.findIndex(
-      ({ tagName }) => tagName === 'mj-section-footer',
-    )
+    const { headerIndex, footerIndex } = this.getSectionSlotIndexes()
     const header = headerIndex === -1 ? null : children[headerIndex]
     const footer = footerIndex === -1 ? null : children[footerIndex]
 
@@ -541,7 +542,7 @@ export default class MjSection extends BodyComponent {
 
       return indexes
     }, [])
-    const slotCounts = ['mj-section-header', 'mj-section-footer'].map(
+    const slotCounts = slotTags.map(
       (tagName) => children.filter((child) => child.tagName === tagName).length,
     )
     const hasMisorderedHeader =
@@ -569,7 +570,7 @@ export default class MjSection extends BodyComponent {
       }
 
       children.forEach((child) => {
-        if (['mj-section-header', 'mj-section-footer'].includes(child.tagName)) {
+        if (slotTags.includes(child.tagName)) {
           renderColumnChildren()
           output.push(this.renderChildren([child]))
         } else {
@@ -814,9 +815,8 @@ export default class MjSection extends BodyComponent {
       ? globalData.vmlButtonStyleRules.length
       : 0
     const wrappedChildren = this.renderWrappedChildren()
-    const hasSlots = this.props.children.some(({ tagName }) =>
-      ['mj-section-header', 'mj-section-footer'].includes(tagName),
-    )
+    const { headerIndex, footerIndex } = this.getSectionSlotIndexes()
+    const hasSlots = headerIndex !== -1 || footerIndex !== -1
     const finalVmlRuleCount = Array.isArray(globalData?.vmlButtonStyleRules)
       ? globalData.vmlButtonStyleRules.length
       : 0

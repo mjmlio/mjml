@@ -271,6 +271,54 @@ describe('mj-section header and footer', () => {
       .to.have.length(2)
   })
 
+  it('applies slot and button padding separately for Outlook background images', async () => {
+    const { html, errors } = await mjml(`
+      <mjml support-outlook-classic="true">
+        <mj-body>
+          <mj-section background-url="https://example.com/background.png">
+            <mj-section-header css-class="header" padding="10px 20px 30px 40px" padding-left="12px">
+              <mj-button align="left" padding-left="7px">Header CTA</mj-button>
+            </mj-section-header>
+            <mj-column><mj-text>Column</mj-text></mj-column>
+            <mj-section-footer css-class="footer" padding="10px 15%">
+              <mj-button align="left" padding-left="25%">Footer CTA</mj-button>
+            </mj-section-footer>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `)
+    const $ = load(html)
+    chai.expect(errors).to.eql([])
+    const slotCell = (name) =>
+      $(`table.${name}`).children('tbody').children('tr').children('td').first()
+    chai.expect(slotCell('header').attr('style')).to.include('mso-para-margin-left:12px;')
+    chai.expect(slotCell('footer').attr('style')).to.include('mso-para-margin-left:15%;')
+    const headerButton = $('table.header tr[class^="vml-button-"]').attr('class')
+    const footerButton = $('table.footer tr[class^="vml-button-"]').attr('class')
+    chai.expect(html).to.include(`.vml .${headerButton} td { mso-para-margin-left:7px; }`)
+    chai.expect(html).to.include(`.vml .${footerButton} td { mso-para-margin-left:25%; }`)
+  })
+
+  it('does not add an Outlook slot margin without a background image or Outlook support', async () => {
+    const cases = [
+      { root: '', background: '' },
+      { root: 'support-outlook-classic="false"', background: 'background-url="https://example.com/background.png"' },
+    ]
+    await Promise.all(cases.map(async ({ root, background }) => {
+      const { html, errors } = await mjml(`
+        <mjml ${root}><mj-body><mj-section ${background}>
+          <mj-section-header css-class="header" padding-left="12px">
+            <mj-button align="left">Header CTA</mj-button>
+          </mj-section-header>
+        </mj-section></mj-body></mjml>
+      `)
+      const $ = load(html)
+      chai.expect(errors).to.eql([])
+      const cell = $('table.header').children('tbody').children('tr').children('td').first()
+      chai.expect(cell.attr('style')).not.to.include('mso-para-margin-left')
+    }))
+  })
+
   it('allows raw markup inside either slot', async () => {
     const { html, errors } = await mjml(`
       <mjml>
@@ -308,6 +356,42 @@ describe('mj-section header and footer', () => {
       'mj-section-header must be placed before all columns and groups',
       'mj-section-footer must be placed after all columns and groups',
       'Only one mj-section-footer is allowed inside mj-section',
+    ])
+  })
+
+  it('reports one placement error for a header after both a column and footer', async () => {
+    const { errors } = await mjml(`
+      <mjml>
+        <mj-body>
+          <mj-section>
+            <mj-column><mj-text>Column</mj-text></mj-column>
+            <mj-section-footer><mj-text>Footer</mj-text></mj-section-footer>
+            <mj-section-header><mj-text>Late header</mj-text></mj-section-header>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `)
+
+    chai.expect(errors.map(({ message }) => message)).to.eql([
+      'mj-section-header must be placed before all columns and groups',
+    ])
+  })
+
+  it('reports one footer placement error before multiple columns', async () => {
+    const { errors } = await mjml(`
+      <mjml>
+        <mj-body>
+          <mj-section>
+            <mj-section-footer><mj-text>Footer</mj-text></mj-section-footer>
+            <mj-column><mj-text>Column one</mj-text></mj-column>
+            <mj-column><mj-text>Column two</mj-text></mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `)
+
+    chai.expect(errors.map(({ message }) => message)).to.eql([
+      'mj-section-footer must be placed after all columns and groups',
     ])
   })
 

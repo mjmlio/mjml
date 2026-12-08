@@ -60,6 +60,10 @@ class MjSectionSlot extends BodyComponent {
 
   responsiveClasses = null
 
+  get isHeader() {
+    return this.constructor.componentName === slotTags[0]
+  }
+
   getDarkClasses() {
     if (this.darkClasses !== null) return this.darkClasses
 
@@ -111,9 +115,8 @@ class MjSectionSlot extends BodyComponent {
     if (this.responsiveClasses !== null) return this.responsiveClasses
 
     const globalData = this.context?.globalData
-    const isHeader = this.constructor.componentName === slotTags[0]
-    const gapProperty = isHeader ? 'margin-bottom' : 'margin-top'
-    const outlookGapProperty = isHeader ? 'padding-bottom' : 'padding-top'
+    const gapProperty = this.isHeader ? 'margin-bottom' : 'margin-top'
+    const outlookGapProperty = this.isHeader ? 'padding-bottom' : 'padding-top'
 
     this.responsiveClasses = {
       padding: registerResponsiveRuleGroup(globalData, {
@@ -167,7 +170,6 @@ class MjSectionSlot extends BodyComponent {
     const hasBorderRadius =
       this.getAttribute('border-radius') !== '' &&
       typeof this.getAttribute('border-radius') !== 'undefined'
-    const isHeader = this.constructor.componentName === slotTags[0]
     const gap = this.getAttribute('gap')
 
     return {
@@ -180,7 +182,7 @@ class MjSectionSlot extends BodyComponent {
         'border-right': this.getAttribute('border-right'),
         'border-top': this.getAttribute('border-top'),
         ...(hasBorderRadius && { 'border-collapse': 'separate' }),
-        ...(isHeader ? { 'margin-bottom': gap } : { 'margin-top': gap }),
+        ...(this.isHeader ? { 'margin-bottom': gap } : { 'margin-top': gap }),
         'text-align': this.isRtl ? 'right' : 'left',
         direction: this.resolvedDirection || 'ltr',
         width: '100%',
@@ -191,6 +193,10 @@ class MjSectionSlot extends BodyComponent {
         'padding-left': this.getAttribute('padding-left'),
         'padding-right': this.getAttribute('padding-right'),
         'padding-top': this.getAttribute('padding-top'),
+        ...(this.context.hasSectionBackgroundUrl === true &&
+          (this.getAttribute('padding') || this.getAttribute('padding-left')) && {
+            'mso-para-margin-left': getPaddingLeft(this),
+          }),
       },
     }
   }
@@ -258,10 +264,9 @@ class MjSectionSlot extends BodyComponent {
     const darkTableClass = this.getDarkClasses().table
     const responsiveClasses = this.getResponsiveClasses()
     const gap = this.getAttribute('gap')
-    const outlookGapStyle =
-      this.constructor.componentName === slotTags[0]
-        ? { 'padding-bottom': gap }
-        : { 'padding-top': gap }
+    const outlookGapStyle = this.isHeader
+      ? { 'padding-bottom': gap }
+      : { 'padding-top': gap }
 
     return `
       ${msoConditionalTag(`

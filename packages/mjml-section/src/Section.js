@@ -108,7 +108,7 @@ export default class MjSection extends BodyComponent {
     'padding-right--responsive': 'unit(px,%)',
     'padding-top': 'unit(px,%)',
     'padding-top--responsive': 'unit(px,%)',
-    'role': 'string',
+    role: 'string',
     'text-align': 'enum(left,center,right)',
   }
 
@@ -142,7 +142,9 @@ export default class MjSection extends BodyComponent {
   getDarkBackgroundImageCssValue() {
     const darkBackgroundUrl = this.getAttribute('background-url--dark')
 
-    return darkBackgroundUrl ? `url(${JSON.stringify(darkBackgroundUrl)})` : null
+    return darkBackgroundUrl
+      ? `url(${JSON.stringify(darkBackgroundUrl)})`
+      : null
   }
 
   getDarkClasses() {
@@ -204,7 +206,7 @@ export default class MjSection extends BodyComponent {
 
     return this.darkClasses
   }
-  
+
   getResponsiveClasses() {
     if (this.responsiveClasses !== null) return this.responsiveClasses
 
@@ -226,16 +228,24 @@ export default class MjSection extends BodyComponent {
         })
       : null
 
-    const bgPositionResponsive = this.attributes['background-position--responsive']
-    const bgPositionXResponsive = this.attributes['background-position-x--responsive']
-    const bgPositionYResponsive = this.attributes['background-position-y--responsive']
+    const bgPositionResponsive =
+      this.attributes['background-position--responsive']
+    const bgPositionXResponsive =
+      this.attributes['background-position-x--responsive']
+    const bgPositionYResponsive =
+      this.attributes['background-position-y--responsive']
     const responsiveBackgroundPosition = (() => {
-      if (!bgPositionResponsive && !bgPositionXResponsive && !bgPositionYResponsive) {
+      if (
+        !bgPositionResponsive &&
+        !bgPositionXResponsive &&
+        !bgPositionYResponsive
+      ) {
         return null
       }
 
       const { x, y } = parseBackgroundPositionValue(
-        bgPositionResponsive || MjSection.defaultAttributes['background-position'],
+        bgPositionResponsive ||
+          MjSection.defaultAttributes['background-position'],
       )
 
       return `${bgPositionXResponsive || x} ${bgPositionYResponsive || y}`
@@ -276,7 +286,11 @@ export default class MjSection extends BodyComponent {
   }
 
   getColumnAlign() {
-    return this.getAttribute('column-align') || this.getAttribute('text-align') || 'center'
+    return (
+      this.getAttribute('column-align') ||
+      this.getAttribute('text-align') ||
+      'center'
+    )
   }
 
   getColumnOrder() {
@@ -304,7 +318,8 @@ export default class MjSection extends BodyComponent {
     const { box } = this.getBoxWidths()
     const globalData = this.context?.globalData
     const supportOutlookClassic = globalData?.supportOutlookClassic !== false
-    const hasSectionBackgroundUrl = this.hasBackground() && supportOutlookClassic
+    const hasSectionBackgroundUrl =
+      this.hasBackground() && supportOutlookClassic
 
     return {
       ...this.context,
@@ -329,13 +344,16 @@ export default class MjSection extends BodyComponent {
             ? leftPadding
             : '0px'
 
-        globalData.vmlButtonStyleClassesEmitted = globalData.vmlButtonStyleClassesEmitted || {}
+        globalData.vmlButtonStyleClassesEmitted =
+          globalData.vmlButtonStyleClassesEmitted || {}
 
         if (globalData.vmlButtonStyleClassesEmitted[buttonClassName]) {
           return
         }
 
-        globalData.vmlButtonStyleRules = Array.isArray(globalData.vmlButtonStyleRules)
+        globalData.vmlButtonStyleRules = Array.isArray(
+          globalData.vmlButtonStyleRules,
+        )
           ? globalData.vmlButtonStyleRules
           : []
 
@@ -375,7 +393,8 @@ export default class MjSection extends BodyComponent {
 
     const hasBackground = this.hasBackground()
 
-    const supportOutlookClassic = this.context?.globalData?.supportOutlookClassic !== false
+    const supportOutlookClassic =
+      this.context?.globalData?.supportOutlookClassic !== false
 
     const isFirstSection = this.props.index === 0
 
@@ -386,7 +405,6 @@ export default class MjSection extends BodyComponent {
           'background-position': this.getBackgroundString(),
           'background-repeat': this.getAttribute('background-repeat'),
           'background-size': this.getAttribute('background-size'),
-          'background-color': this.getAttribute('background-color'),
         }
       : {
           background: this.getAttribute('background-color'),
@@ -416,7 +434,8 @@ export default class MjSection extends BodyComponent {
         'padding-left': this.getAttribute('padding-left'),
         'padding-right': this.getAttribute('padding-right'),
         'padding-top': this.getAttribute('padding-top'),
-        ...(hasBackground && supportOutlookClassic && { 'mso-padding-alt': '0' }),
+        ...(hasBackground &&
+          supportOutlookClassic && { 'mso-padding-alt': '0' }),
         'text-align': this.getColumnAlign(),
       },
       div: {
@@ -425,7 +444,10 @@ export default class MjSection extends BodyComponent {
         'border-radius': this.getAttribute('border-radius'),
         ...(hasBorderRadius && { overflow: 'hidden' }),
         'margin-top': !isFirstSection ? this.context.gap : undefined,
-        ...(hasBackground && { 'line-height': '0','font-size': '0' }),
+        ...(hasBackground && { 'line-height': '0', 'font-size': '0' }),
+        'background-color': fullWidth
+          ? undefined
+          : this.getAttribute('background-color'),
       },
     }
   }
@@ -459,7 +481,9 @@ export default class MjSection extends BodyComponent {
   }
 
   parseBackgroundPosition() {
-    return parseBackgroundPositionValue(this.getAttribute('background-position'))
+    return parseBackgroundPositionValue(
+      this.getAttribute('background-position'),
+    )
   }
 
   hasBackground() {
@@ -724,8 +748,7 @@ export default class MjSection extends BodyComponent {
     if (backgroundSize === 'cover' || backgroundSize === 'contain') {
       vSizeAttributes = {
         size: '1,1',
-        aspect:
-          backgroundSize === 'cover' ? 'atleast' : 'atmost',
+        aspect: backgroundSize === 'cover' ? 'atleast' : 'atmost',
       }
     } else if (backgroundSize !== 'auto') {
       const bgSplit = backgroundSize.split(' ')
@@ -755,11 +778,9 @@ export default class MjSection extends BodyComponent {
 
     const hasBackground = this.hasBackground()
 
-    const padding = `${this.getShorthandAttrValue('padding', 'left')}px,${this.getShorthandAttrValue('padding', 'top')}px,${this.getShorthandAttrValue('padding', 'right')}px,${this.getShorthandAttrValue('padding', 'bottom')}px`
+    const padding = `${this.getShorthandAttrValue('padding', 'left')}px,${this.getShorthandAttrValue('padding', 'top')}px,${this.getShorthandAttrValue('padding', 'right')}px,${Math.min(this.getShorthandAttrValue('padding', 'bottom'), 80)}px`
 
-    const textboxInset = hasBackground
-      ? `${padding}`
-      : '0,0,0,0'
+    const textboxInset = hasBackground ? `${padding}` : '0,0,0,0'
 
     return `
       ${msoConditionalTag(`
@@ -797,19 +818,16 @@ export default class MjSection extends BodyComponent {
       ? this.getResponsiveClasses().div
       : null
 
-    const borderDarkClasses = [
-      darkClasses.border,
-    ]
-      .filter(Boolean)
-      .join(' ')
+    const borderDarkClasses = [darkClasses.border].filter(Boolean).join(' ')
 
     const tableDarkClass = this.isFullWidth()
       ? null
       : [darkClasses.background, darkClasses.backgroundImage]
-        .filter(Boolean)
-        .join(' ') || undefined
+          .filter(Boolean)
+          .join(' ') || undefined
 
-    const supportOutlookClassic = this.context?.globalData?.supportOutlookClassic !== false
+    const supportOutlookClassic =
+      this.context?.globalData?.supportOutlookClassic !== false
     const globalData = this.context?.globalData
     const initialVmlRuleCount = Array.isArray(globalData?.vmlButtonStyleRules)
       ? globalData.vmlButtonStyleRules.length
@@ -825,16 +843,24 @@ export default class MjSection extends BodyComponent {
       supportOutlookClassic &&
       finalVmlRuleCount > initialVmlRuleCount
 
-    const tableClass = [tableDarkClass, shouldAddVmlClass ? 'vml' : null, this.getResponsiveClasses().table]
-      .filter(Boolean)
-      .join(' ') || undefined
+    const tableClass =
+      [
+        tableDarkClass,
+        shouldAddVmlClass ? 'vml' : null,
+        this.getResponsiveClasses().table,
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined
 
     return `
       <div ${this.htmlAttributes({
-        class: [
-          this.isFullWidth() ? null : this.getAttribute('css-class'),
-          responsiveGapClass,
-        ].filter(Boolean).join(' ') || undefined,
+        class:
+          [
+            this.isFullWidth() ? null : this.getAttribute('css-class'),
+            responsiveGapClass,
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined,
         style: 'div',
       })}>
         <table
@@ -848,7 +874,9 @@ export default class MjSection extends BodyComponent {
             cellspacing: '0',
             class: tableClass,
             style: 'table',
-            role: this.getAttribute('role') ? this.getAttribute('role') : 'none',
+            role: this.getAttribute('role')
+              ? this.getAttribute('role')
+              : 'none',
             'aria-label': this.getAttribute('aria-label'),
             'aria-roledescription': this.getAttribute('aria-roledescription'),
           })}
@@ -856,13 +884,17 @@ export default class MjSection extends BodyComponent {
           <tr>
             <td
               ${this.htmlAttributes({
-              class: [borderDarkClasses, this.getResponsiveClasses().td].filter(Boolean).join(' ') || undefined,
+                class:
+                  [borderDarkClasses, this.getResponsiveClasses().td]
+                    .filter(Boolean)
+                    .join(' ') || undefined,
                 style: 'td',
               })}
             >
-              ${hasSlots
-                ? wrappedChildren
-                : `
+              ${
+                hasSlots
+                  ? wrappedChildren
+                  : `
                   ${msoConditionalTag(`
                     <table role="none" border="0" cellpadding="0" cellspacing="0">
                   `)}
@@ -870,7 +902,8 @@ export default class MjSection extends BodyComponent {
                   ${msoConditionalTag(`
                     </table>
                   `)}
-                `}
+                `
+              }
             </td>
           </tr>
         </table>
@@ -880,14 +913,15 @@ export default class MjSection extends BodyComponent {
 
   renderFullWidth() {
     const { background, backgroundImage } = this.getDarkClasses()
-    const fullWidthClass = [
-      this.getAttribute('css-class'),
-      background,
-      backgroundImage,
-      this.getResponsiveClasses().table,
-    ]
-      .filter(Boolean)
-      .join(' ') || undefined
+    const fullWidthClass =
+      [
+        this.getAttribute('css-class'),
+        background,
+        backgroundImage,
+        this.getResponsiveClasses().table,
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined
 
     const content = this.hasBackground()
       ? this.renderWithBackground(`

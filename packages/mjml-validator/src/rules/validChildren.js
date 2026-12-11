@@ -47,5 +47,61 @@ export default function validChildren(
     }
   }
 
+  if (tagName === 'mj-section') {
+    const isColumn = ({ tagName: childTagName }) =>
+      childTagName === 'mj-column' || childTagName === 'mj-group'
+    const firstColumnIndex = children.findIndex(isColumn)
+    const lastColumnIndex = children.reduce(
+      (lastIndex, child, index) => (isColumn(child) ? index : lastIndex),
+      -1,
+    )
+    const footerIndex = children.findIndex(
+      ({ tagName: childTagName }) => childTagName === 'mj-section-footer',
+    )
+    const seenSlots = new Set()
+
+    children.forEach((child, index) => {
+      const childTagName = child.tagName
+
+      if (['mj-section-header', 'mj-section-footer'].includes(childTagName)) {
+        if (seenSlots.has(childTagName)) {
+          errors.push(
+            ruleError(
+              `Only one ${childTagName} is allowed inside mj-section`,
+              child,
+            ),
+          )
+        } else {
+          seenSlots.add(childTagName)
+        }
+
+        if (childTagName === 'mj-section-header') {
+          if (firstColumnIndex !== -1 && index > firstColumnIndex) {
+            errors.push(
+              ruleError(
+                'mj-section-header must be placed before all columns and groups',
+                child,
+              ),
+            )
+          } else if (footerIndex !== -1 && index > footerIndex) {
+            errors.push(
+              ruleError(
+                'mj-section-header must be placed before mj-section-footer',
+                child,
+              ),
+            )
+          }
+        } else if (lastColumnIndex !== -1 && index < lastColumnIndex) {
+          errors.push(
+            ruleError(
+              'mj-section-footer must be placed after all columns and groups',
+              child,
+            ),
+          )
+        }
+      }
+    })
+  }
+
   return errors
 }

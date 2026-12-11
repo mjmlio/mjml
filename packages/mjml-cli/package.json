@@ -29,7 +29,7 @@
     "chokidar": "^4.0.3",
     "glob": "^13.0.6",
     "lodash": "^4.17.21",
-    "minimatch": "^10.2.6",
+    "minimatch": "^11.0.10",
     "mjml-core": "5.4.1",
     "mjml-parser-xml": "5.4.1",
     "mjml-preset-core": "5.4.1",

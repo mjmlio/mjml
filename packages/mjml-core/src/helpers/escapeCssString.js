@@ -1,7 +1,22 @@
 export default function escapeCssString(value) {
-  return JSON.stringify(String(value))
-    .replace(/<\//gi, '<\\/')
-    .replace(/\\r/g, '\\a ')
-    .replace(/\\n/g, '\\a ')
-    .replace(/\\t/g, '\\9 ')
+  const characters = [...String(value)]
+  const escaped = characters
+    .map((character, index) => {
+      if (character === '<' && characters[index + 1] === '/') {
+        return '<\\'
+      }
+
+      if (character === '\r' || character === '\n') {
+        return '\\a '
+      }
+
+      if (character === '\t') {
+        return '\\9 '
+      }
+
+      return JSON.stringify(character).slice(1, -1)
+    })
+    .join('')
+
+  return `"${escaped}"`
 }

@@ -20,4 +20,10 @@ describe('escapeCssString', () => {
       '"<%= darkUrl %>?x=1<2"',
     )
   })
+
+  it('preserves literal backslash sequences in URLs', () => {
+    const url = 'https://example.com/?label=\\name&r=\\r&t=\\t'
+
+    assert.strictEqual(escapeCssString(url), JSON.stringify(url))
+  })
 })

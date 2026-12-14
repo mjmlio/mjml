@@ -78,6 +78,11 @@ An optional `mj-section-header` and `mj-section-footer` can add content before a
 
 <p class="cta-container"><a class="cta" href="https://mjml.io/try-it-live/components/section">Try it live</a></p>
 
+<div class="alert alert-note" role="alert">
+  <p>Note</p>
+  <p>For Outlook classic, the bottom <code>padding</code> is limited to <code>80px</code> when combined with a <code>background-url</code>. This is to prevent content being cut off due to a quirk in how Outlook handles the automatic sizing.</p>
+</div>
+
 ##### Modifiers
 
 ###### Dark-mode
@@ -120,23 +125,23 @@ These tags share the following attributes:
 
 ##### Attributes
 
-| attribute        | accepts           | description                                                      | default value |
-| ---------------- | ----------------- | ---------------------------------------------------------------- | ------------- |
-| background-color | CSS color formats | background color                                                 |               |
-| border           | string            | CSS border format                                                |               |
-| border-bottom    | string            | CSS bottom border format                                         |               |
-| border-left      | string            | CSS left border format                                           |               |
-| border-radius    | string            | border radius                                                    |               |
-| border-right     | string            | CSS right border format                                          |               |
-| border-top       | string            | CSS top border format                                            |               |
-| css-class        | string            | class name added to the slot table                               |               |
+| attribute        | accepts           | description                                                                                                              | default value                               |
+| ---------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| background-color | CSS color formats | background color                                                                                                         |                                             |
+| border           | string            | CSS border format                                                                                                        |                                             |
+| border-bottom    | string            | CSS bottom border format                                                                                                 |                                             |
+| border-left      | string            | CSS left border format                                                                                                   |                                             |
+| border-radius    | string            | border radius                                                                                                            |                                             |
+| border-right     | string            | CSS right border format                                                                                                  |                                             |
+| border-top       | string            | CSS top border format                                                                                                    |                                             |
+| css-class        | string            | class name added to the slot table                                                                                       |                                             |
 | direction        | `ltr` `rtl`       | text direction for slot content; inherits the resolved content direction when unset, and child direction can override it | resolved content direction (`ltr` if unset) |
-| gap              | `px`              | spacing between the slot and the columns                         |               |
-| padding          | `px` `%`          | slot padding, supports up to 4 parameters                        |               |
-| padding-bottom   | `px` `%`          | slot bottom padding                                              |               |
-| padding-left     | `px` `%`          | slot left padding                                                |               |
-| padding-right    | `px` `%`          | slot right padding                                               |               |
-| padding-top      | `px` `%`          | slot top padding                                                 |               |
+| gap              | `px`              | spacing between the slot and the columns                                                                                 |                                             |
+| padding          | `px` `%`          | slot padding, supports up to 4 parameters                                                                                |                                             |
+| padding-bottom   | `px` `%`          | slot bottom padding                                                                                                      |                                             |
+| padding-left     | `px` `%`          | slot left padding                                                                                                        |                                             |
+| padding-right    | `px` `%`          | slot right padding                                                                                                       |                                             |
+| padding-top      | `px` `%`          | slot top padding                                                                                                         |                                             |
 
 ##### Modifiers
 

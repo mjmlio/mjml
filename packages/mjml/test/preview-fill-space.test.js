@@ -124,6 +124,35 @@ describe('mj-preview fill-space', function () {
     chai.expect(preview).to.equal(`Hello${` ${'x'.repeat(36)}`.repeat(2)}`)
   })
 
+  it('does not split character references when truncating fill-space-unit', async function () {
+    const cases = [
+      { unit: '&#847; '.repeat(6), expected: '&#847; '.repeat(5), repeat: 200 },
+      { unit: `${'x'.repeat(34)}&#847;`, expected: 'x'.repeat(34) },
+      { unit: `${'x'.repeat(33)}&#x34f;`, expected: 'x'.repeat(33) },
+      { unit: `${'x'.repeat(33)}&nbsp;`, expected: 'x'.repeat(33) },
+      { unit: `${'x'.repeat(33)}&nbsp `, expected: 'x'.repeat(33) },
+      { unit: `${'x'.repeat(31)}&amp;extra`, expected: `${'x'.repeat(31)}&amp;` },
+      { unit: `${'x'.repeat(35)}& rest`, expected: `${'x'.repeat(35)}&` },
+    ]
+
+    await Promise.all(cases.flatMap(({ unit, expected, repeat = 2 }) =>
+      ['soft', 'skip'].map(async (validationLevel) => {
+        const input = `
+          <mjml>
+            <mj-head><mj-preview fill-space="${repeat}" fill-space-unit="${unit}">Hello</mj-preview></mj-head>
+            <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
+          </mjml>
+        `
+        const { html, errors } = await mjml(input, { validationLevel })
+        const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
+
+        chai.expect(preview).to.equal(`Hello${` ${expected}`.repeat(repeat)}`)
+        chai.expect(errors.filter((error) => error.tagName === 'mj-preview'))
+          .to.have.length(validationLevel === 'soft' ? 1 : 0)
+      }),
+    ))
+  })
+
   it('accepts a fill-space-unit at the 36-character limit', async function () {
     const unit = 'x'.repeat(36)
     const input = `

@@ -1,4 +1,5 @@
 const assert = require('assert')
+const { execFileSync } = require('child_process')
 const postcss = require('postcss')
 const {
   formatGroupedRules,
@@ -111,6 +112,44 @@ describe('modifier rule grouping', () => {
     assert.strictEqual(css, '  .a,\n  .b { color: red !important; }')
   })
 
+  it('retains registration order and selector forms when extensive grouping is needed', function extensiveGrouping() {
+    this.timeout(5000)
+    const rules = Array.from({ length: 500 }, (value, index) => [
+      {
+        className: `a-${index}`,
+        selectorSuffix: ['', ' img', ' img'],
+        cssProperty: 'padding',
+        cssValue: `${index % 4}px`,
+      },
+      {
+        selector: `.a-${index} img`,
+        cssProperty: 'padding-top',
+        cssValue: `${(index * 3) % 5}px`,
+      },
+    ]).flat()
+    const css = execFileSync(process.execPath, ['-e', `
+      const { formatGroupedRules } = require(process.argv[1])
+      const rules = JSON.parse(require('fs').readFileSync(0, 'utf8'))
+      process.stdout.write(formatGroupedRules(rules, '[data-ogsb] '))
+    `, require.resolve('../lib/helpers/modifierEngine')], {
+      input: JSON.stringify(rules),
+      timeout: 3000,
+      encoding: 'utf8',
+    })
+    const root = postcss.parse(css)
+
+    assert.strictEqual(root.nodes.length, rules.length)
+    root.nodes.forEach((rule, index) => {
+      const original = rules[index]
+      assert.deepStrictEqual(rule.selectors, original.selector
+        ? [`[data-ogsb] ${original.selector}`]
+        : [`[data-ogsb] .${original.className}`, `[data-ogsb] .${original.className} img`])
+      assert.strictEqual(rule.first.prop, original.cssProperty)
+      assert.strictEqual(rule.first.value, original.cssValue)
+      assert.strictEqual(rule.first.important, true)
+    })
+  })
+
   it('preserves selector prefixes, suffix arrays and explicit selectors', () => {
     const css = formatGroupedRules([
       {
@@ -175,6 +214,60 @@ describe('modifier rule grouping', () => {
       '  .a,\n  .c { color: red !important; }',
       '  .b { color: blue !important; }',
     ].join('\n'))
+  })
+
+  it('retains compact grouping for 2000 separately targeted padding components', () => {
+    const globalData = {}
+    const rules = Array.from({ length: 2000 }, (value, index) => {
+      const className = `card-${index}`
+      registerModifierClassTargets(globalData, className)
+      return [
+        { className, cssProperty: 'padding', cssValue: `${index % 4 + 1}px` },
+        { className, cssProperty: 'padding-top', cssValue: `${(index * 3) % 5 + 1}px` },
+      ]
+    }).flat()
+    const root = postcss.parse(formatGroupedRules(rules, '', globalData.modifierClassTargets))
+
+    assert.strictEqual(root.nodes.length, 9)
+    assert.strictEqual(root.nodes.reduce((count, rule) => count + rule.selectors.length, 0), 4000)
+  })
+
+  it('retains compact grouping and effective padding when two of 500 classes overlap', () => {
+    const globalData = {}
+    const rules = Array.from({ length: 500 }, (value, index) => {
+      const className = `card-${index}`
+      registerModifierClassTargets(globalData, className)
+      return [
+        { className, cssProperty: 'padding', cssValue: `${index % 4 + 1}px` },
+        { className, cssProperty: 'padding-top', cssValue: `${(index * 3) % 5 + 1}px` },
+      ]
+    }).flat()
+    registerModifierClassTargets(globalData, 'card-1 card-2')
+    const root = postcss.parse(formatGroupedRules(rules, '', globalData.modifierClassTargets))
+
+    assert.ok(root.nodes.length < 30, `Expected compact grouping, got ${root.nodes.length} rules`)
+    for (const classes of [
+      ...Array.from({ length: 500 }, (value, index) => [`card-${index}`]),
+      ['card-1', 'card-2'],
+    ]) {
+      const original = {}
+      const grouped = {}
+      const apply = (state, property, value) => {
+        const properties = property === 'padding'
+          ? ['padding-top', 'padding-right', 'padding-bottom', 'padding-left']
+          : [property]
+        properties.forEach((name) => { state[name] = value })
+      }
+      rules.forEach(({ className, cssProperty, cssValue }) => {
+        if (classes.includes(className)) apply(original, cssProperty, cssValue)
+      })
+      root.walkRules((rule) => {
+        if (rule.selectors.some((selector) => classes.includes(selector.slice(1)))) {
+          rule.walkDecls((declaration) => apply(grouped, declaration.prop, declaration.value))
+        }
+      })
+      assert.deepStrictEqual(grouped, original, classes.join(' '))
+    }
   })
 
   it('does not assume separate generated classes are disjoint when they coexist', () => {
@@ -299,30 +392,36 @@ describe('modifier rule grouping', () => {
         state[longhand] = `${property}: ${value}`
       })
     }
+    const globalData = {}
+    for (const classes of ['a', 'b', 'c', 'a b', 'a c', 'b c', 'a b c']) {
+      registerModifierClassTargets(globalData, classes)
+    }
 
     for (let sample = 0; sample < 80; sample += 1) {
       const rules = Array.from({ length: 18 }, () => {
         const [cssProperty, cssValue] = declarations[random(declarations.length)]
         return { className: ['a', 'b', 'c'][random(3)], cssProperty, cssValue }
       })
-      const css = formatGroupedRules(rules)
-      const root = postcss.parse(css)
+      for (const targets of [undefined, globalData.modifierClassTargets]) {
+        const css = formatGroupedRules(rules, '', targets)
+        const root = postcss.parse(css)
 
-      for (let mask = 1; mask < 8; mask += 1) {
-        const classMask = mask
-        const classes = ['a', 'b', 'c'].filter((value, index) =>
-          Math.floor(classMask / (2 ** index)) % 2 === 1)
-        const original = {}
-        const grouped = {}
-        rules.forEach(({ className, cssProperty, cssValue }) => {
-          if (classes.includes(className)) apply(original, cssProperty, cssValue)
-        })
-        root.walkRules((rule) => {
-          if (!rule.selectors.some((selector) => classes.includes(selector.slice(1)))) return
-          rule.walkDecls((declaration) => apply(grouped, declaration.prop, declaration.value))
-        })
+        for (let mask = 1; mask < 8; mask += 1) {
+          const classMask = mask
+          const classes = ['a', 'b', 'c'].filter((value, index) =>
+            Math.floor(classMask / (2 ** index)) % 2 === 1)
+          const original = {}
+          const grouped = {}
+          rules.forEach(({ className, cssProperty, cssValue }) => {
+            if (classes.includes(className)) apply(original, cssProperty, cssValue)
+          })
+          root.walkRules((rule) => {
+            if (!rule.selectors.some((selector) => classes.includes(selector.slice(1)))) return
+            rule.walkDecls((declaration) => apply(grouped, declaration.prop, declaration.value))
+          })
 
-        assert.deepStrictEqual(grouped, original, JSON.stringify({ sample, classes, rules, css }))
+          assert.deepStrictEqual(grouped, original, JSON.stringify({ sample, classes, rules, css }))
+        }
       }
     }
   })

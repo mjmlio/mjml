@@ -88,6 +88,28 @@ describe('mj-image src--dark head style', function () {
     chai.expect(html).to.include('.mj-dark-image')
   })
 
+  it('should keep style-closing sequences inside escaped Outlook CSS strings', async function () {
+    const darkUrl = 'https://example.com/b.png?</STYLE>'
+    const input = `
+<mjml>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-image src="https://example.com/light.png" src--dark="${darkUrl}" support-dark-mode-image="outlook" width="100px" height="50px" />
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+`
+
+    const { html } = await mjml(input)
+    const $ = load(html)
+    const outlookStyle = $('head style#css-dark-mode-outlook-com').text()
+
+    chai.expect($('head style').length).to.be.greaterThan(0)
+    chai.expect(outlookStyle).to.contain('<\\/STYLE>')
+  })
+
   it('should emit a single Outlook dark-mode head style across multiple images', async function () {
     const darkUrlOne = 'https://example.com/dark-one.png'
     const darkUrlTwo = 'https://example.com/dark-two.png'

@@ -48,10 +48,28 @@ describe('integer type', function () {
     })
   })
 
+  describe('integer(max)', function () {
+    const IntegerType = initializeType('integer(200)')
+
+    ;['0', '50', '200'].forEach((value) => {
+      it(`should accept "${value}"`, function () {
+        chai.expect(new IntegerType(value).isValid()).to.equal(true)
+      })
+    })
+    ;['201', '1000000'].forEach((value) => {
+      it(`should reject "${value}"`, function () {
+        chai.expect(new IntegerType(value).isValid()).to.equal(false)
+        chai.expect(new IntegerType(value).getErrorMessage()).to.contain('from 0 to 200')
+      })
+    })
+  })
+
   it('should throw for unsupported type declarations', function () {
     ;[
       'integer(em)',
       'integer(px,em)',
+      'integer(200px)',
+      'integer(-1)',
       'integer ',
       'integer (px)',
       'Integer(PX)',

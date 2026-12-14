@@ -38,4 +38,10 @@ You can use multiple `mj-selector` tags inside a `mj-html-attributes` tag, and m
   <p><code>mj-html-attributes</code> re-parses the generated HTML internally. Template tags that look like HTML or XML (for example EJS <code>&lt;%= value %&gt;</code>) can be altered or broken during that pass. Prefer running your templating engine after MJML rendering, or avoid combining those tags with <code>mj-html-attributes</code>.</p>
 </div>
 
+<div class="alert alert-important" role="alert">
+  <p>Important</p>
+  <p>With the default HTML skeleton, responsive and dark-mode CSS rules are grouped using the classes present after these overrides are applied. Non-class attributes do not disable grouping. Custom skeletons use conservative ordering; when grouping requires extensive analysis, rules retain their registration order instead of being merged.
+</p>
+</div>
+
 <p class="cta-container"><a class="cta" href="https://mjml.io/try-it-live/components/head-html-attributes">Try it live</a></p>

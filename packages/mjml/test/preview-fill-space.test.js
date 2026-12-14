@@ -31,12 +31,109 @@ describe('mj-preview fill-space', function () {
   it('adds filler when enabled explicitly', async function () {
     const preview = await renderPreview(' fill-space="10"')
 
-    chai.expect(preview).to.equal(`Hello${' &#847; '.repeat(10)}${' &shy;'.repeat(10)}`)
+    chai
+      .expect(preview)
+      .to.equal(`Hello${' &#847; '.repeat(10)}${' &shy;'.repeat(10)}`)
   })
 
   it('does not add filler for negative values', async function () {
     const preview = await renderPreview(' fill-space="-1"')
 
     chai.expect(preview).to.equal('Hello')
+  })
+
+  it('clamps fill-space to 200 units', async function () {
+    const preview = await renderPreview(' fill-space="1000000"')
+
+    chai
+      .expect(preview)
+      .to.equal(`Hello${' &#847; '.repeat(200)}${' &shy;'.repeat(200)}`)
+  })
+
+  it('reports values above the cap during soft validation while clamping output', async function () {
+    const input = `
+      <mjml>
+        <mj-head><mj-preview fill-space="201">Hello</mj-preview></mj-head>
+        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
+      </mjml>
+    `
+    const { html, errors } = await mjml(input, { validationLevel: 'soft' })
+    const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
+    const previewErrors = errors.filter((error) => error.tagName === 'mj-preview')
+
+    chai.expect(previewErrors).to.have.length(1)
+    chai.expect(previewErrors[0].message).to.contain('fill-space')
+    chai.expect(previewErrors[0].message).to.contain('from 0 to 200')
+    chai.expect(preview).to.equal(`Hello${' &#847; '.repeat(200)}${' &shy;'.repeat(200)}`)
+  })
+
+  it('accepts the maximum fill-space value', async function () {
+    const input = `
+      <mjml>
+        <mj-head><mj-preview fill-space="200">Hello</mj-preview></mj-head>
+        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
+      </mjml>
+    `
+    const { errors } = await mjml(input, { validationLevel: 'soft' })
+
+    chai.expect(errors.filter((error) => error.tagName === 'mj-preview')).to.have.length(0)
+  })
+
+  it('throws a validation error for values above the cap in strict mode', async function () {
+    const input = `
+      <mjml>
+        <mj-head><mj-preview fill-space="201">Hello</mj-preview></mj-head>
+        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section>
+      </mjml>
+    `
+    try {
+      await mjml(input, { validationLevel: 'strict' })
+    } catch (error) {
+      chai.expect(error.errors).to.have.length(1)
+      chai.expect(error.errors[0].message).to.contain('fill-space')
+      chai.expect(error.errors[0].message).to.contain('from 0 to 200')
+      return
+    }
+
+    throw new Error('Expected validation to reject fill-space above 200')
+  })
+
+  it('keeps fill-space values of 50 unchanged', async function () {
+    const preview = await renderPreview(' fill-space="50"')
+
+    chai
+      .expect(preview)
+      .to.equal(`Hello${' &#847; '.repeat(50)}${' &shy;'.repeat(50)}`)
+  })
+
+  it('limits fill-space-unit length to 36 characters', async function () {
+    const unit = 'x'.repeat(100)
+    const input = `
+      <mjml>
+        <mj-head><mj-preview fill-space="2" fill-space-unit="${unit}">Hello</mj-preview></mj-head>
+        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
+      </mjml>
+    `
+    const { html, errors } = await mjml(input, { validationLevel: 'soft' })
+    const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
+    const previewErrors = errors.filter((error) => error.tagName === 'mj-preview')
+
+    chai.expect(previewErrors).to.have.length(1)
+    chai.expect(previewErrors[0].message).to.contain('fill-space-unit')
+    chai.expect(previewErrors[0].message).to.contain('up to 36 characters')
+    chai.expect(preview).to.equal(`Hello${` ${'x'.repeat(36)}`.repeat(2)}`)
+  })
+
+  it('accepts a fill-space-unit at the 36-character limit', async function () {
+    const unit = 'x'.repeat(36)
+    const input = `
+      <mjml>
+        <mj-head><mj-preview fill-space-unit="${unit}">Hello</mj-preview></mj-head>
+        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
+      </mjml>
+    `
+    const { errors } = await mjml(input, { validationLevel: 'soft' })
+
+    chai.expect(errors.filter((error) => error.tagName === 'mj-preview')).to.have.length(0)
   })
 })

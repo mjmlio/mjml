@@ -13,6 +13,7 @@ import {
   buildResponsiveDeclarations,
   registerResponsiveRuleGroup,
 } from 'mjml-core/lib/helpers/responsiveMode'
+import escapeCssString from 'mjml-core/lib/helpers/escapeCssString'
 
 const makeBackgroundString = flow(filter(identity), join(' '))
 
@@ -176,7 +177,7 @@ export default class MjHero extends BodyComponent {
     const darkBackgroundUrl = this.getAttribute('background-url--dark')
 
     return darkBackgroundUrl
-      ? `url(${JSON.stringify(darkBackgroundUrl)})`
+      ? `url(${escapeCssString(darkBackgroundUrl)})`
       : null
   }
 

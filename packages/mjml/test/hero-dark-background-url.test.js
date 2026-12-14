@@ -98,4 +98,13 @@ describe('mj-hero background-url--dark', () => {
     chai.expect(styles).to.contain(darkUrlOne)
     chai.expect(styles).to.contain(darkUrlTwo)
   })
+
+  it('should keep style-closing sequences inside escaped hero CSS strings', async () => {
+    const darkUrl = 'https://example.com/b.png?</style>'
+    const { html } = await mjml2html(wrapHero(`background-url--dark="${darkUrl}"`))
+    const styles = headStyles(html)
+
+    chai.expect(html.match(/<style\b/gi).length).to.equal(html.match(/<\/style>/gi).length)
+    chai.expect(styles).to.contain('<\\/style>')
+  })
 })

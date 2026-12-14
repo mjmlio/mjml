@@ -141,4 +141,13 @@ describe('mj-section background-url--dark', () => {
     chai.expect(styles).to.contain(darkUrl)
     chai.expect(styles).to.contain('background-color: #111111 !important;')
   })
+
+  it('should keep style-closing sequences inside escaped section CSS strings', async () => {
+    const darkUrl = 'https://example.com/b.png?</STYLE>'
+    const { html } = await mjml2html(wrapSection(`background-url--dark="${darkUrl}"`))
+    const styles = headStyles(html)
+
+    chai.expect(html.match(/<style\b/gi).length).to.equal(html.match(/<\/style>/gi).length)
+    chai.expect(styles).to.contain('<\\/STYLE>')
+  })
 })

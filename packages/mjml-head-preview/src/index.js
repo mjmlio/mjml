@@ -19,6 +19,11 @@ function truncateFillSpaceUnit(value) {
     }
   }
 
+  // Avoid splitting a UTF-16 surrogate pair at the cutoff.
+  if (unit.codePointAt(end - 1) > 0xffff) {
+    end -= 1
+  }
+
   return unit.slice(0, end)
 }
 

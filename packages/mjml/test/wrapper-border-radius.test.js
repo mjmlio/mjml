@@ -64,4 +64,21 @@ describe('mj-wrapper and mj-section border-radius', function () {
       )
       .to.eql(['separate'])
   })
+
+  for (const component of ['mj-wrapper', 'mj-section']) {
+    it(`adds clear:both to a rounded ${component}`, async function () {
+      const section =
+        component === 'mj-wrapper'
+          ? '<mj-wrapper css-class="rounded" border-radius="12px"><mj-section><mj-column><mj-text>Content</mj-text></mj-column></mj-section></mj-wrapper>'
+          : '<mj-section css-class="rounded" border-radius="12px"><mj-column><mj-text>Content</mj-text></mj-column></mj-section>'
+      const { html, errors } = await mjml(`
+        <mjml><mj-body>${section}</mj-body></mjml>
+      `)
+      const $ = load(html)
+      const rounded = $('div.rounded').attr('style')
+
+      chai.expect(errors).to.eql([])
+      chai.expect(rounded).to.match(/(?:^|;)\s*clear:\s*both\s*(?:;|$)/)
+    })
+  }
 })

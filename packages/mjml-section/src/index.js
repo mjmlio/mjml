@@ -107,7 +107,7 @@ export default class MjSection extends BodyComponent {
         margin: '0px auto',
         'max-width': containerWidth,
         'border-radius': this.getAttribute('border-radius'),
-        ...(hasBorderRadius && { overflow: 'hidden' }),
+        ...(hasBorderRadius && { overflow: 'hidden', clear: 'both' }),
         'margin-top': !isFirstSection ? this.context.gap : undefined,
       },
       innerDiv: {

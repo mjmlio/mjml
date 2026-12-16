@@ -180,7 +180,12 @@ export default class MjImage extends BodyComponent {
     const alignResponsive = this.attributes['align--responsive']
     if (alignResponsive) {
       this.responsiveClasses.table = registerResponsiveRuleGroup(globalData, {
-        cssDeclarations: [{ cssProperty: 'margin', cssValue: computeAlignMargin(alignResponsive) }],
+        cssDeclarations: [
+          {
+            cssProperty: 'margin',
+            cssValue: computeAlignMargin(alignResponsive),
+          },
+        ],
       })
     }
 
@@ -197,7 +202,8 @@ export default class MjImage extends BodyComponent {
   getImageResponsiveDeclarations() {
     const rawAttrs = this.props && this.props.rawAttrs
     const hasExplicitHeight =
-      rawAttrs && Object.prototype.hasOwnProperty.call(rawAttrs, 'height--responsive')
+      rawAttrs &&
+      Object.prototype.hasOwnProperty.call(rawAttrs, 'height--responsive')
     const maxHeight = this.attributes['max-height--responsive']
     const widthResponsive = this.attributes['width--responsive']
 
@@ -216,7 +222,11 @@ export default class MjImage extends BodyComponent {
       const base = this.attributes['css-class']
       const containerDarkClass = this.getDarkClasses().container
       const containerResponsiveClass = this.getResponsiveClasses().container
-      return [base, containerDarkClass, containerResponsiveClass].filter(Boolean).join(' ') || undefined
+      return (
+        [base, containerDarkClass, containerResponsiveClass]
+          .filter(Boolean)
+          .join(' ') || undefined
+      )
     }
 
     return this.attributes[name]
@@ -229,6 +239,8 @@ export default class MjImage extends BodyComponent {
 
     const { parsedWidth, unit } = widthParser(width)
     const tdWidth = parsedWidth - horizontalBorderWidth
+
+    const hasBorderRadius = this.hasBorderRadius()
 
     return {
       img: {
@@ -246,6 +258,7 @@ export default class MjImage extends BodyComponent {
         'border-top': this.getAttribute('border-top'),
         'border-bottom': this.getAttribute('border-bottom'),
         'border-radius': this.getAttribute('border-radius'),
+        ...(hasBorderRadius && { overflow: 'hidden' }),
         width: fullWidth ? null : `${Math.max(0, tdWidth)}${unit}`,
       },
       table: {
@@ -264,6 +277,11 @@ export default class MjImage extends BodyComponent {
         height: 'auto',
       },
     }
+  }
+
+  hasBorderRadius() {
+    const borderRadius = this.getAttribute('border-radius')
+    return borderRadius !== '' && typeof borderRadius !== 'undefined'
   }
 
   getContentWidth() {
@@ -333,11 +351,12 @@ export default class MjImage extends BodyComponent {
       <img
         ${this.htmlAttributes({
           alt: this.getAttribute('alt'),
-          ...(this.getAttribute('aria-hidden') === 'true' && this.getAttribute('href') === undefined
-          ? {
-              'aria-hidden': 'true',
-            }
-          : {}),
+          ...(this.getAttribute('aria-hidden') === 'true' &&
+          this.getAttribute('href') === undefined
+            ? {
+                'aria-hidden': 'true',
+              }
+            : {}),
           src: this.getAttribute('src'),
           srcset: this.getAttribute('srcset'),
           sizes: this.getAttribute('sizes'),
@@ -376,8 +395,9 @@ export default class MjImage extends BodyComponent {
         })
       : null
 
-    const darkImg = darkSrc && supportOutlookDarkMode
-      ? `
+    const darkImg =
+      darkSrc && supportOutlookDarkMode
+        ? `
         <div ${this.htmlAttributes({
           style: 'outlookDarkBackground',
           class: `${OUTLOOK_DARK_MODE_BACKGROUND_CLASS}${
@@ -394,7 +414,7 @@ export default class MjImage extends BodyComponent {
           </div>    
         </div>
       `
-      : null
+        : null
 
     const content = darkImg || picture || img
 
@@ -402,11 +422,11 @@ export default class MjImage extends BodyComponent {
       return `
         <a ${linkAttrs} ${this.htmlAttributes({
           ...(this.getAttribute('aria-hidden') === 'true'
-          ? {
-              'aria-hidden': 'true',
-              tabindex: '-1',
-            }
-          : {}),
+            ? {
+                'aria-hidden': 'true',
+                tabindex: '-1',
+              }
+            : {}),
         })}>
           ${content}
         </a>
@@ -473,10 +493,8 @@ export default class MjImage extends BodyComponent {
 
   render() {
     const borderDarkClass = this.getDarkClasses().border
-    const {
-      table: tableAlignClass,
-      img: imgResponsiveClass,
-    } = this.getResponsiveClasses()
+    const { table: tableAlignClass, img: imgResponsiveClass } =
+      this.getResponsiveClasses()
 
     return `
       <table
@@ -486,14 +504,23 @@ export default class MjImage extends BodyComponent {
           cellspacing: '0',
           role: 'none',
           style: 'table',
-          class: [this.getAttribute('fluid-on-mobile') ? 'mj-full-width-mobile' : null, tableAlignClass]
-            .filter(Boolean).join(' ') || null,
+          class:
+            [
+              this.getAttribute('fluid-on-mobile')
+                ? 'mj-full-width-mobile'
+                : null,
+              tableAlignClass,
+            ]
+              .filter(Boolean)
+              .join(' ') || null,
         })}
       >
         <tr>
           <td ${this.htmlAttributes({
             style: 'td',
-            class: [borderDarkClass, imgResponsiveClass].filter(Boolean).join(' ') || undefined,
+            class:
+              [borderDarkClass, imgResponsiveClass].filter(Boolean).join(' ') ||
+              undefined,
           })}>
             ${this.renderImage()}
           </td>

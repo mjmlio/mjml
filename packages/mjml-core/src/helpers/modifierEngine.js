@@ -182,7 +182,7 @@ function getOverlappingGroups(groups, selectorTargets, classTargets, budget) {
 function getGroupDependencies(groups, selectorTargets, classTargets, budget) {
   const dependencies = groups.map(() => new Set())
   const overlappingGroups = getOverlappingGroups(groups, selectorTargets, classTargets, budget)
-  if (budget.remaining <= 0) return null
+  if (budget.remaining < 0) return null
 
   const addDependencies = (firstIndex, secondIndex) => {
     if (!consumeGroupingWork(budget)) return false
@@ -382,7 +382,7 @@ export function formatGroupedRules(rules, selectorPrefix = '', classTargets) {
         isInDependencyCycle(index, dependencies, pending, budget)) {
         candidates.push(index)
       }
-      if (budget.remaining <= 0) return formatRulesInRegistrationOrder(rules, selectorPrefix)
+      if (budget.remaining < 0) return formatRulesInRegistrationOrder(rules, selectorPrefix)
     }
     if (candidates.length === 0) {
       return formatRulesInRegistrationOrder(rules, selectorPrefix)

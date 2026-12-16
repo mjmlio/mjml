@@ -26,4 +26,11 @@ describe('escapeCssString', () => {
 
     assert.strictEqual(escapeCssString(url), JSON.stringify(url))
   })
+
+  it('escapes control characters as CSS hexadecimal escapes', () => {
+    assert.strictEqual(
+      escapeCssString('\b\u0001\r\n\t\u007f'),
+      '"\\8 \\1 \\d \\a \\9 \\7f "',
+    )
+  })
 })

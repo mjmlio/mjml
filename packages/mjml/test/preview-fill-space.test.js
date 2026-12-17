@@ -1,24 +1,19 @@
 const chai = require('chai')
+const { load } = require('cheerio')
 const mjml = require('../lib')
 
 describe('mj-preview fill-space', function () {
-  async function renderPreview(attributes = '') {
-    const input = `
+  function wrapPreview(attributes = '') {
+    return `
       <mjml>
-        <mj-head>
-          <mj-preview${attributes}>Hello</mj-preview>
-        </mj-head>
-        <mj-body>
-          <mj-section>
-            <mj-column>
-              <mj-text>Body</mj-text>
-            </mj-column>
-          </mj-section>
-        </mj-body>
+        <mj-head><mj-preview${attributes}>Hello</mj-preview></mj-head>
+        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
       </mjml>
     `
+  }
 
-    const { html } = await mjml(input)
+  async function renderPreview(attributes = '') {
+    const { html } = await mjml(wrapPreview(attributes))
     return html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
   }
 
@@ -33,7 +28,7 @@ describe('mj-preview fill-space', function () {
 
     chai
       .expect(preview)
-      .to.equal(`Hello${' &#847; '.repeat(10)}${' &shy;'.repeat(10)}`)
+      .to.equal(`Hello${' &#847;'.repeat(10)}${' &shy;'.repeat(10)}`)
   })
 
   it('does not add filler for negative values', async function () {
@@ -47,7 +42,7 @@ describe('mj-preview fill-space', function () {
 
     chai
       .expect(preview)
-      .to.equal(`Hello${' &#847; '.repeat(200)}${' &shy;'.repeat(200)}`)
+      .to.equal(`Hello${' &#847;'.repeat(200)}${' &shy;'.repeat(200)}`)
   })
 
   it('reports values above the cap during soft validation while clamping output', async function () {
@@ -64,7 +59,7 @@ describe('mj-preview fill-space', function () {
     chai.expect(previewErrors).to.have.length(1)
     chai.expect(previewErrors[0].message).to.contain('fill-space')
     chai.expect(previewErrors[0].message).to.contain('from 0 to 200')
-    chai.expect(preview).to.equal(`Hello${' &#847; '.repeat(200)}${' &shy;'.repeat(200)}`)
+    chai.expect(preview).to.equal(`Hello${' &#847;'.repeat(200)}${' &shy;'.repeat(200)}`)
   })
 
   it('accepts the maximum fill-space value', async function () {
@@ -103,92 +98,82 @@ describe('mj-preview fill-space', function () {
 
     chai
       .expect(preview)
-      .to.equal(`Hello${' &#847; '.repeat(50)}${' &shy;'.repeat(50)}`)
+      .to.equal(`Hello${' &#847;'.repeat(50)}${' &shy;'.repeat(50)}`)
   })
 
-  it('limits fill-space-unit length to 36 characters', async function () {
-    const unit = 'x'.repeat(100)
-    const input = `
-      <mjml>
-        <mj-head><mj-preview fill-space="2" fill-space-unit="${unit}">Hello</mj-preview></mj-head>
-        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
-      </mjml>
-    `
-    const { html, errors } = await mjml(input, { validationLevel: 'soft' })
-    const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
-    const previewErrors = errors.filter((error) => error.tagName === 'mj-preview')
-
-    chai.expect(previewErrors).to.have.length(1)
-    chai.expect(previewErrors[0].message).to.contain('fill-space-unit')
-    chai.expect(previewErrors[0].message).to.contain('up to 36 characters')
-    chai.expect(preview).to.equal(`Hello${` ${'x'.repeat(36)}`.repeat(2)}`)
+  it('preserves valid entity and whitespace units, including the 36-character limit', async function () {
+    const units = [
+      '&#847; '.repeat(5),
+      '&#847;'.repeat(6),
+      ' &#x34f; &nbsp; ',
+      '&unknown; &another123;',
+      '&zwnj;&shy;',
+      ' ',
+      '',
+    ]
+    await Promise.all(units.map(async (unit) => {
+      const { html, errors } = await mjml(
+        wrapPreview(` fill-space="2" fill-space-unit="${unit}"`),
+        { validationLevel: 'soft' },
+      )
+      const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
+      chai.expect(errors.filter((error) => error.tagName === 'mj-preview')).to.have.length(0)
+      chai.expect(preview).to.equal(`Hello${` ${unit}`.repeat(2)}`)
+    }))
   })
 
-  it('does not split character references when truncating fill-space-unit', async function () {
-    const cases = [
-      { unit: '&#847; '.repeat(6), expected: '&#847; '.repeat(5), repeat: 200 },
-      { unit: `${'x'.repeat(34)}&#847;`, expected: 'x'.repeat(34) },
-      { unit: `${'x'.repeat(33)}&#x34f;`, expected: 'x'.repeat(33) },
-      { unit: `${'x'.repeat(33)}&nbsp;`, expected: 'x'.repeat(33) },
-      { unit: `${'x'.repeat(33)}&nbsp `, expected: 'x'.repeat(33) },
-      { unit: `${'x'.repeat(31)}&amp;extra`, expected: `${'x'.repeat(31)}&amp;` },
-      { unit: `${'x'.repeat(35)}& rest`, expected: `${'x'.repeat(35)}&` },
+  it('bounds filler to 7,400 characters at the maximum unit length and repeat count', async function () {
+    const unit = '&#847;'.repeat(6)
+    const preview = await renderPreview(` fill-space="200" fill-space-unit="${unit}"`)
+
+    chai.expect(preview).to.equal(`Hello${` ${unit}`.repeat(200)}`)
+    chai.expect(preview.length - 'Hello'.length).to.equal(7400)
+  })
+
+  it('falls back to the default unit for invalid or oversized values', async function () {
+    const units = [
+      `${'&#847;'.repeat(6)} `,
+      '&#847;'.repeat(10000),
+      '<span style="font-size:0">&#847;</span>',
+      'text',
+      '&#847',
+      '&#xZZ;',
+      '&#;',
+      '&;',
+      '&nbsp; text',
+      '&',
     ]
 
-    await Promise.all(cases.flatMap(({ unit, expected, repeat = 2 }) =>
+    await Promise.all(units.flatMap((unit) =>
       ['soft', 'skip'].map(async (validationLevel) => {
-        const input = `
-          <mjml>
-            <mj-head><mj-preview fill-space="${repeat}" fill-space-unit="${unit}">Hello</mj-preview></mj-head>
-            <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
-          </mjml>
-        `
-        const { html, errors } = await mjml(input, { validationLevel })
+        const { html, errors } = await mjml(
+          wrapPreview(` fill-space="2" fill-space-unit='${unit}'`),
+          { validationLevel },
+        )
         const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
-
-        chai.expect(preview).to.equal(`Hello${` ${expected}`.repeat(repeat)}`)
-        chai.expect(errors.filter((error) => error.tagName === 'mj-preview'))
-          .to.have.length(validationLevel === 'soft' ? 1 : 0)
+        const previewErrors = errors.filter((error) => error.tagName === 'mj-preview')
+        chai.expect(preview).to.equal(`Hello${' &#847;'.repeat(2)}${' &shy;'.repeat(2)}`)
+        chai.expect(previewErrors).to.have.length(validationLevel === 'soft' ? 1 : 0)
+        if (validationLevel === 'soft') {
+          chai.expect(previewErrors[0].message).to.contain('fill-space-unit')
+          chai.expect(previewErrors[0].message).to.contain('up to 36 characters')
+        }
+        const $ = load(html)
+        chai.expect($('div[style^="display:none"]').text()).not.to.contain('Body')
+        chai.expect($('body').text()).to.contain('Body')
       }),
     ))
   })
 
-  it('does not split Unicode surrogate pairs when truncating fill-space-unit', async function () {
-    const emoji = '\u{1F600}'
-    const cases = [
-      { unit: `${'x'.repeat(35)}${emoji}`, expected: 'x'.repeat(35) },
-      { unit: `${'x'.repeat(34)}${emoji}x`, expected: `${'x'.repeat(34)}${emoji}` },
-      { unit: `${'x'.repeat(34)}${emoji}`, expected: `${'x'.repeat(34)}${emoji}`, valid: true },
-    ]
+  it('rejects invalid units in strict validation mode', async function () {
+    try {
+      await mjml(wrapPreview(' fill-space="2" fill-space-unit="text"'), { validationLevel: 'strict' })
+    } catch (error) {
+      chai.expect(error.errors).to.have.length(1)
+      chai.expect(error.errors[0].message).to.contain('fill-space-unit')
+      return
+    }
 
-    await Promise.all(cases.flatMap(({ unit, expected, valid }) =>
-      ['soft', 'skip'].map(async (validationLevel) => {
-        const input = `
-          <mjml>
-            <mj-head><mj-preview fill-space="2" fill-space-unit="${unit}">Hello</mj-preview></mj-head>
-            <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
-          </mjml>
-        `
-        const { html, errors } = await mjml(input, { validationLevel })
-        const preview = html.match(/<div style="display:none[^>]*>([\s\S]*?)<\/div>/)[1]
-
-        chai.expect(preview).to.equal(`Hello${` ${expected}`.repeat(2)}`)
-        chai.expect(errors.filter((error) => error.tagName === 'mj-preview'))
-          .to.have.length(validationLevel === 'soft' && !valid ? 1 : 0)
-      }),
-    ))
-  })
-
-  it('accepts a fill-space-unit at the 36-character limit', async function () {
-    const unit = 'x'.repeat(36)
-    const input = `
-      <mjml>
-        <mj-head><mj-preview fill-space-unit="${unit}">Hello</mj-preview></mj-head>
-        <mj-body><mj-section><mj-column><mj-text>Body</mj-text></mj-column></mj-section></mj-body>
-      </mjml>
-    `
-    const { errors } = await mjml(input, { validationLevel: 'soft' })
-
-    chai.expect(errors.filter((error) => error.tagName === 'mj-preview')).to.have.length(0)
+    throw new Error('Expected validation to reject the invalid fill-space-unit')
   })
 })

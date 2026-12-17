@@ -1,9 +1,9 @@
 import Type from './type'
 
-export const matcher = /^string(?:\(\d+\))?$/
+export const matcher = /^string/gim
 
 export default (params) => {
-  const maxLengthValue = params.match(/^string\((\d+)\)$/)?.[1]
+  const maxLengthValue = params.match(/^string\((\d+)\)$/i)?.[1]
   const maxLength = maxLengthValue === undefined ? null : Number(maxLengthValue)
 
   return class NString extends Type {

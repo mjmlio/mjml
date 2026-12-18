@@ -4,7 +4,97 @@ const postcss = require('postcss')
 const {
   formatGroupedRules,
   registerModifierClassTargets,
+  registerModifierRule,
+  registerModifierRuleGroup,
 } = require('../lib/helpers/modifierEngine')
+const {
+  isSafeModifierCssValue,
+  isSafeModifierUrl,
+} = require('../lib/helpers/modifierCssSafety')
+const {
+  registerOutlookDarkModeBackgroundRule,
+  registerOutlookDarkModeImage,
+} = require('../lib/helpers/outlookDarkMode')
+
+describe('modifier CSS safety', () => {
+  it('rejects structural syntax and malformed CSS outside template expressions', () => {
+    for (const value of [
+      'red; color:blue',
+      'red} body {display:none',
+      'red</STYLE><b>x</b>',
+      'red/*',
+      'calc(100%',
+      "'unclosed",
+      "'red;blue'",
+      '{{x; color:red}}',
+      '{{</style>}}',
+      "'{{x' ;} body {color:red}}'",
+    ]) {
+      assert.strictEqual(isSafeModifierCssValue(value), false, value)
+    }
+
+    for (const value of [
+      'rgb(255, 0, 0)',
+      '#{{hex}}',
+      '{{first}} [[second]]',
+    ]) {
+      assert.strictEqual(isSafeModifierCssValue(value), true, value)
+    }
+    assert.strictEqual(
+      isSafeModifierCssValue('url("https://example.com/a;{b}")', undefined, true),
+      true,
+    )
+  })
+
+  it('checks template content in URLs without rejecting literal URL punctuation', () => {
+    assert.strictEqual(isSafeModifierUrl('https://x/a;{b}/{{image}}'), true)
+    assert.strictEqual(isSafeModifierUrl("https://x/{{ lookup 'image' }}"), true)
+    assert.strictEqual(isSafeModifierUrl('https://x/{{ lookup "image" }}'), false)
+    assert.strictEqual(isSafeModifierUrl('https://x/{{ "</style>" }}'), false)
+  })
+
+  it('recognises the longest configured template prefix', () => {
+    const syntaxes = [
+      { prefix: '{{', suffix: '}}' },
+      { prefix: '{{{', suffix: '}}}' },
+    ]
+    assert.strictEqual(isSafeModifierCssValue('#{{{hex}}}', syntaxes), true)
+  })
+
+  it('filters every group member and retains safe declarations after an unsafe first member', () => {
+    const data = {}
+    const className = registerModifierRuleGroup(data, {
+      modifier: 'responsive',
+      cssDeclarations: [
+        { cssProperty: 'color', cssValue: 'red; display:none' },
+        { cssProperty: 'padding', cssValue: '5px' },
+        { cssProperty: 'width', cssValue: '1px} body {display:none' },
+        { cssProperty: 'height', cssValue: '10px' },
+      ],
+    })
+    assert.ok(className)
+    assert.deepStrictEqual(data.modifierRules.map((rule) => rule.cssProperty), [
+      'padding', 'height',
+    ])
+    assert.strictEqual(registerModifierRule(data, {
+      modifier: 'dark', cssProperty: 'color', cssValue: 'red</style>',
+    }), null)
+  })
+
+  it('rejects unsafe values in the separate Outlook registration path', () => {
+    const data = {}
+    assert.strictEqual(registerOutlookDarkModeBackgroundRule(data, {
+      className: 'image', backgroundColor: 'red; } body { display:none',
+    }), false)
+    assert.strictEqual(registerOutlookDarkModeImage(data, {
+      darkSrc: 'https://x/{{ lookup "image" }}',
+    }), null)
+  })
+
+  it('handles long URLs containing unmatched template prefixes', () => {
+    assert.strictEqual(isSafeModifierUrl(`https://example.com/${'{{'.repeat(50000)}`), true)
+  })
+})
 
 describe('modifier rule grouping', () => {
   for (const reverse of [false, true]) {

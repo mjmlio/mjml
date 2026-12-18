@@ -1,3 +1,5 @@
+import { isSafeModifierCssValue } from './modifierCssSafety'
+
 export const MODIFIER_SEPARATOR = '--'
 const EMITTED_STYLE_CONTENT_SET_KEY = 'modifierEmittedStyleContents'
 const MODIFIER_STYLE_REVISION_KEY = 'modifierStyleRevision'
@@ -489,7 +491,10 @@ export function registerModifierRule(
 ) {
   const modifierKeyword = normalizeModifierKeyword(modifier)
 
-  if (!globalData || !cssValue || !cssProperty || !modifierKeyword) {
+  if (
+    !globalData || !cssValue || !cssProperty || !modifierKeyword ||
+    !isSafeModifierCssValue(cssValue, globalData.templateSyntax, cssProperty === 'background-image')
+  ) {
     return null
   }
 
@@ -558,7 +563,14 @@ export function registerModifierRuleGroup(
   options = {},
 ) {
   const validDeclarations = Array.isArray(cssDeclarations)
-    ? cssDeclarations.filter(({ cssProperty, cssValue }) => Boolean(cssProperty && cssValue))
+    ? cssDeclarations.filter(({ cssProperty, cssValue }) =>
+      Boolean(cssProperty && cssValue) &&
+      isSafeModifierCssValue(
+        cssValue,
+        globalData && globalData.templateSyntax,
+        cssProperty === 'background-image',
+      ),
+    )
     : []
 
   if (!globalData || validDeclarations.length === 0) {

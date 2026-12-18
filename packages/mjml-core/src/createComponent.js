@@ -18,6 +18,10 @@ import formatAttributes from './helpers/formatAttributes'
 import mirrorAttributes from './helpers/mirrorAttributes'
 import jsonToXML from './helpers/jsonToXML'
 import { registerModifierClassTargets } from './helpers/modifierEngine'
+import {
+  isModifierUrlAttribute,
+  isSafeModifierCssValue,
+} from './helpers/modifierCssSafety'
 
 export function initComponent({ initialDatas, name }) {
   const Component = initialDatas.context.components[name]
@@ -89,6 +93,16 @@ class Component {
       },
       this.constructor.allowedAttributes,
     )
+    Object.keys(this.attributes).forEach((name) => {
+      if (
+        /--(?:dark|responsive)$/.test(name) &&
+        !isModifierUrlAttribute(name) &&
+        this.attributes[name] != null &&
+        !isSafeModifierCssValue(this.attributes[name], get(context, 'globalData.templateSyntax'))
+      ) {
+        delete this.attributes[name]
+      }
+    })
     this.context = context
 
     return this

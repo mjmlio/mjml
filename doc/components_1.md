@@ -47,6 +47,18 @@ The base attribute remains the default, and MJML generates additional conditiona
 
 All supported modifier attributes are listed for each component.
 
+<div class="alert alert-note" role="alert">
+  <p>Note</p>
+  <p>Unsafe modifier values are omitted and reported as validation errors. This safety check also applies when validation is skipped. CSS comments, unbalanced CSS syntax, and unsafe template expressions are also rejected. Background URLs are escaped for CSS strings; semicolons and braces remain supported within them.</p>
+
+  <p>Template variables such as <code>{{this}}</code> can still be used in modifier values. Custom template delimiters can be <a href="https://documentation.mjml.io/#inside-node-js">configured with <code>templateSyntax</code></a>. Expressions that cannot safely be preserved in the generated CSS, such as a URL expression containing a double quote, backslash, or line break, are rejected. </p>
+</div>
+
+<div class="alert alert-warning" role="alert">
+  <p>Warning</p>
+  <p>MJML cannot validate values substituted later by a template engine: those values must be safe for their CSS context, and untrusted URL components must be URL-encoded.</p>
+</div>
+
 ### Dark mode
 
 Dark mode styles apply when the email client matches a dark color-scheme context (via `@media (prefers-color-scheme: dark)`). MJML compiles `--dark` attributes into class-based rules inside that media query. 

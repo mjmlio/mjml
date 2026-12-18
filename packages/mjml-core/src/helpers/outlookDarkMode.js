@@ -1,3 +1,5 @@
+import escapeCssString from './escapeCssString'
+
 export const OUTLOOK_DARK_MODE_CLASS = 'mj-dark-image'
 export const OUTLOOK_DARK_MODE_BACKGROUND_CLASS = 'mj-dark-image-bg'
 
@@ -123,9 +125,7 @@ export function emitOutlookDarkModeHeadRaw(globalData) {
           ? `[data-ogsb] .${className} > div`
           : `[data-ogsb] .${className}`
 
-      return `    ${selector} { background:url(${JSON.stringify(
-        darkSrc,
-      )}) no-repeat center; background-size: 100% 100%; }`
+      return `    ${selector} { background:url(${escapeCssString(darkSrc)}) no-repeat center; background-size: 100% 100%; }`
     })
     .join('\n')
 

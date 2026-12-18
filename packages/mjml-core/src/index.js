@@ -901,8 +901,7 @@ export default async function mjml2html(mjml, options = {}) {
     content = $.root().html()
   }
 
-  globalData.modifierUseClassTargets =
-    skeleton === defaultSkeleton && isEmpty(globalData.htmlAttributes)
+  globalData.modifierUseClassTargets = skeleton === defaultSkeleton
   const hasModifierRules = [
     globalData.modifierRules,
     globalData.responsiveRules,

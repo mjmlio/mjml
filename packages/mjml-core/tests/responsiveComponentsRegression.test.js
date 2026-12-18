@@ -1,4 +1,5 @@
 const assert = require('assert')
+const { execFileSync } = require('child_process')
 const { load } = require('cheerio')
 const postcss = require('postcss')
 const defaultSkeleton = require('../lib/helpers/skeleton')
@@ -73,31 +74,106 @@ describe('responsive regression coverage', () => {
     })
   }
 
-  it('retains global concatenation across many components with alternating values', async () => {
-    const components = Array.from({ length: 30 }, (value, index) => `
-      <mj-text padding--responsive="0" padding-top--responsive="5px"
-        font-size--responsive="${index % 2 ? '14px' : '18px'}"
-        color--dark="${index % 2 ? '#ffffff' : '#eeeeee'}">Card ${index}</mj-text>
-    `).join('')
+  for (const withHtmlAttributes of [false, true]) {
+    it(`retains global concatenation ${withHtmlAttributes ? 'with' : 'without'} HTML attribute overrides`, async () => {
+      const components = Array.from({ length: 30 }, (value, index) => `
+        <mj-text padding--responsive="0" padding-top--responsive="5px"
+          font-size--responsive="${index % 2 ? '14px' : '18px'}"
+          color--dark="${index % 2 ? '#ffffff' : '#eeeeee'}">Card ${index}</mj-text>
+      `).join('')
+      const html = await render(`
+        <mjml support-dark-mode="true">
+        ${withHtmlAttributes ? `
+          <mj-head><mj-html-attributes>
+            <mj-selector path="td"><mj-html-attribute name="data-marker">kept</mj-html-attribute></mj-selector>
+          </mj-html-attributes></mj-head>` : ''}
+        <mj-body><mj-section><mj-column>
+          ${components}
+        </mj-column></mj-section></mj-body></mjml>
+      `)
+      const $ = load(html)
+      const responsive = []
+      const dark = []
+      $('head style').each((index, element) => {
+        postcss.parse($(element).text()).walkAtRules('media', (media) => {
+          if (media.params.includes('max-width:479px')) media.walkRules((rule) => responsive.push(rule))
+          if (media.params.includes('prefers-color-scheme: dark')) media.walkRules((rule) => dark.push(rule))
+        })
+      })
+
+      assert.strictEqual(responsive.length, 3)
+      assert.strictEqual(dark.length, 2)
+      assert.ok(responsive.some((rule) => rule.selectors.length === 30))
+      assert.ok(dark.every((rule) => rule.selectors.length === 15))
+      if (withHtmlAttributes) assert.ok($('td[data-marker="kept"]').length > 0)
+    })
+  }
+
+  it('tracks classes added by HTML attribute overrides before merging modifiers', async () => {
     const html = await render(`
-      <mjml support-dark-mode="true"><mj-body><mj-section><mj-column>
-        ${components}
-      </mj-column></mj-section></mj-body></mjml>
+      <mjml support-dark-mode="true">
+        <mj-head><mj-html-attributes>
+          <mj-selector path=".override-target">
+            <mj-html-attribute name="class">override-target mj-responsive-2 mj-responsive-3 mj-dark-2 mj-dark-3</mj-html-attribute>
+          </mj-selector>
+        </mj-html-attributes></mj-head>
+        <mj-body><mj-section><mj-column>
+          <mj-text font-size--responsive="14px" color--dark="#eeeeee">First</mj-text>
+          <mj-text font-size--responsive="18px" color--dark="#ffffff">Second</mj-text>
+          <mj-text font-size--responsive="14px" color--dark="#eeeeee">Third</mj-text>
+          <mj-raw><div class="override-target">Raw</div></mj-raw>
+        </mj-column></mj-section></mj-body>
+      </mjml>
     `)
     const $ = load(html)
-    const responsive = []
-    const dark = []
+    const target = $('.override-target')
+    const effective = {}
     $('head style').each((index, element) => {
       postcss.parse($(element).text()).walkAtRules('media', (media) => {
-        if (media.params.includes('max-width:479px')) media.walkRules((rule) => responsive.push(rule))
-        if (media.params.includes('prefers-color-scheme: dark')) media.walkRules((rule) => dark.push(rule))
+        media.walkRules((rule) => {
+          if (!target.is(rule.selector)) return
+          rule.walkDecls((declaration) => {
+            effective[declaration.prop] = declaration.value
+          })
+        })
       })
     })
 
-    assert.strictEqual(responsive.length, 3)
-    assert.strictEqual(dark.length, 2)
-    assert.ok(responsive.some((rule) => rule.selectors.length === 30))
-    assert.ok(dark.every((rule) => rule.selectors.length === 15))
+    assert.strictEqual(effective['font-size'], '14px')
+    assert.strictEqual(effective.color, '#eeeeee')
+  })
+
+  it('renders 500 responsive or dark elements with HTML attributes in under 1 s per render', function largeModifierRender() {
+    this.timeout(10000)
+    execFileSync(process.execPath, ['-e', `
+      const assert = require('assert')
+      const { performance } = require('perf_hooks')
+      const mjml = require(process.argv[1])
+      const skeleton = require(process.argv[2])
+      ;(async () => {
+        await mjml('<mjml><mj-body><mj-section><mj-column><mj-text>Warm up</mj-text></mj-column></mj-section></mj-body></mjml>')
+        for (const mode of ['responsive', 'dark', 'custom']) {
+          const components = Array.from({ length: 500 }, (_, i) =>
+            '<mj-text ' + (mode === 'dark'
+              ? 'color--dark="' + (i % 2 ? '#ffffff' : '#eeeeee') + '" container-background-color--dark="' + (i % 3 ? '#111111' : '#222222') + '"'
+              : 'padding--responsive="' + (i % 4 + 1) + 'px" padding-top--responsive="' + ((i * 3) % 5 + 1) + 'px"')
+              + '>Card</mj-text>').join('')
+          const input = '<mjml support-dark-mode="true"><mj-head><mj-html-attributes>'
+            + '<mj-selector path="td"><mj-html-attribute name="data-marker">kept</mj-html-attribute></mj-selector>'
+            + '</mj-html-attributes></mj-head><mj-body><mj-section><mj-column>'
+            + components + '</mj-column></mj-section></mj-body></mjml>'
+          const start = performance.now()
+          const result = await mjml(input, mode === 'custom' ? { skeleton: (options) => skeleton(options) } : {})
+          const elapsed = performance.now() - start
+          assert.deepStrictEqual(result.errors, [])
+          assert.ok(elapsed < 1000, mode + ' took ' + elapsed + ' ms')
+          assert.ok(result.html.includes('data-marker="kept"'))
+        }
+      })().catch((error) => { console.error(error); process.exitCode = 1 })
+    `, require.resolve('../../mjml/lib'), require.resolve('../lib/helpers/skeleton')], {
+      timeout: 8000,
+      encoding: 'utf8',
+    })
   })
 
   for (const reverse of [false, true]) {

@@ -74,6 +74,36 @@ describe('border-radius accepts complex string values across components', functi
     expectContainsAllValues(html, 'mj-image')
   })
 
+  it('clips mj-image content only when border-radius is set', async function () {
+    const template = `
+      <mjml>
+        <mj-body>
+          <mj-section>
+            <mj-column>
+              <mj-image src="https://example.com/rounded.png" border-radius="10px" />
+              <mj-image src="https://example.com/square.png" />
+            </mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `
+    const { html } = await render(template)
+    const $ = load(html)
+    const roundedCell = $('img[src="https://example.com/rounded.png"]')
+      .parents('td')
+      .first()
+    const squareCell = $('img[src="https://example.com/square.png"]')
+      .parents('td')
+      .first()
+
+    chai.expect(extractStyle(roundedCell.attr('style') || '', 'overflow')).to.equal(
+      'hidden',
+    )
+    chai.expect(extractStyle(squareCell.attr('style') || '', 'overflow')).to.equal(
+      undefined,
+    )
+  })
+
   it('mj-hero', async function () {
     const template = `
       <mjml>

@@ -12,6 +12,154 @@ async function render(mjml) {
 }
 
 describe('responsive regression coverage', () => {
+  it('reports unsafe modifiers, omits them in soft and skip modes, and throws in strict mode', async () => {
+    const input = `
+      <mjml support-dark-mode="true"><mj-body>
+        <mj-section background-color--dark="red</style><b>injected</b>"
+          background-size--responsive="cover; color:red"
+          background-repeat--responsive="no-repeat">
+          <mj-column><mj-text>Safe content</mj-text></mj-column>
+        </mj-section>
+      </mj-body></mjml>
+    `
+    const results = await Promise.all(['soft', 'skip'].map((validationLevel) =>
+      mjml2html(input, { validationLevel }),
+    ))
+    results.forEach(({ html, errors }, index) => {
+      assert.ok(html.includes('Safe content'))
+      assert.ok(html.includes('background-repeat: no-repeat !important'))
+      assert.ok(!html.includes('<b>injected</b>'))
+      assert.ok(!html.includes('cover; color:red'))
+      if (index === 0) {
+        assert.ok(errors.some(({ message }) => message.includes('background-color--dark contains unsafe')))
+        assert.ok(errors.some(({ message }) => message.includes('background-size--responsive contains unsafe')))
+      } else {
+        assert.deepStrictEqual(errors, [])
+      }
+    })
+    await assert.rejects(mjml2html(input, { validationLevel: 'strict' }), (error) =>
+      error.errors.some(({ message }) => message.includes('background-size--responsive contains unsafe')),
+    )
+  })
+
+  it('omits unsafe modifier values inherited from mj-attributes with validation skipped', async () => {
+    const { html } = await mjml2html(`
+      <mjml><mj-head><mj-attributes>
+        <mj-section background-size--responsive="cover; color:red" />
+      </mj-attributes></mj-head><mj-body>
+        <mj-section><mj-column><mj-text>Content</mj-text></mj-column></mj-section>
+      </mj-body></mjml>
+    `, { validationLevel: 'skip' })
+    assert.ok(!html.includes('cover; color:red'))
+    assert.ok(html.includes('Content'))
+  })
+
+  it('omits unsafe responsive positions before they are converted into CSS', async () => {
+    const { html } = await mjml2html(`
+      <mjml><mj-body>
+        <mj-section background-position--responsive="left; } body { display:none">
+          <mj-column><mj-text>Content</mj-text></mj-column>
+        </mj-section>
+      </mj-body></mjml>
+    `, { validationLevel: 'skip' })
+    assert.ok(!html.includes('background-position: center top !important'))
+    assert.ok(!html.includes('display:none !important'))
+    assert.ok(html.includes('Content'))
+  })
+
+  it('preserves configured template expressions in modifiers and URLs', async () => {
+    const templateSyntax = [
+      { prefix: '{{', suffix: '}}' },
+      { prefix: '[[', suffix: ']]' },
+      { prefix: '{%', suffix: '%}' },
+      { prefix: '<%=', suffix: '%>' },
+    ]
+    const tokens = ['{{this}}', '[[this]]', '{% this %}', '<%= this %>']
+    const results = await Promise.all(tokens.map((token) => mjml2html(`
+        <mjml support-dark-mode="true"><mj-body>
+          <mj-section background-color--dark="#${token}"
+            background-url--dark="https://example.com/${token};{image}">
+            <mj-column><mj-text>Content</mj-text></mj-column>
+          </mj-section>
+        </mj-body></mjml>
+      `, { validationLevel: 'skip', templateSyntax })))
+    results.forEach(({ html }, index) => {
+      const token = tokens[index]
+      assert.ok(html.includes(`background-color: #${token} !important`), token)
+      assert.ok(html.includes(`url("https://example.com/${token};{image}")`), token)
+    })
+  })
+
+  it('preserves default template expressions without enabling template sanitization', async () => {
+    const { html } = await mjml2html(`
+      <mjml support-dark-mode="true"><mj-body>
+        <mj-section background-color--dark="#{{hex}}"
+          background-url--dark="https://example.com/{{this}}.png">
+          <mj-column><mj-text>Content</mj-text></mj-column>
+        </mj-section>
+      </mj-body></mjml>
+    `, { validationLevel: 'skip' })
+    assert.ok(html.includes('background-color: #{{hex}} !important'))
+    assert.ok(html.includes('url("https://example.com/{{this}}.png")'))
+  })
+
+  it('rejects CSS injection and style breakout inside template-bearing values', async () => {
+    const { html, errors } = await mjml2html(`
+      <mjml support-dark-mode="true"><mj-body>
+        <mj-section background-color--dark="red; {{ something }}">
+          <mj-column><mj-text color--dark='{{ "</style><b>injected</b>" }}'>
+            Content
+          </mj-text></mj-column>
+        </mj-section>
+      </mj-body></mjml>
+    `)
+    assert.ok(!html.includes('red; {{ something }}'))
+    assert.ok(!html.includes('<b>injected</b>'))
+    assert.ok(errors.some(({ message }) => message.includes('background-color--dark contains unsafe')))
+    assert.ok(errors.some(({ message }) => message.includes('color--dark contains unsafe')))
+  })
+
+  it('escapes URL literals but rejects unsafe template expressions in URLs', async () => {
+    const { html, errors } = await mjml2html(`
+      <mjml support-dark-mode="true"><mj-body>
+        <mj-section background-url--dark='https://example.com/a;{b}/"q"\\path</STYLE>'>
+          <mj-column><mj-text>Content</mj-text></mj-column>
+        </mj-section>
+        <mj-hero background-url--dark='https://example.com/{{ lookup "image" }}'>
+          Content
+        </mj-hero>
+      </mj-body></mjml>
+    `)
+    assert.ok(html.includes('url("https://example.com/a;{b}/\\"q\\"\\\\path<\\/STYLE>")'))
+    assert.ok(!html.includes('lookup \\"image\\"'))
+    assert.ok(errors.some(({ message }) => message.includes('background-url--dark contains unsafe')))
+  })
+
+  it('uses CSS escapes for URL control characters when validation is skipped', async () => {
+    const url = 'https://example.com/\n\t\r\f\u0001"\\'
+    const { html } = await mjml2html(`
+      <mjml support-dark-mode="true"><mj-body>
+        <mj-section background-url--dark='${url}'>
+          <mj-column><mj-text>Content</mj-text></mj-column>
+        </mj-section>
+      </mj-body></mjml>
+    `, { validationLevel: 'skip' })
+    assert.ok(html.includes('url("https://example.com/\\a \\9 \\d \\c \\1 \\"\\\\")'))
+  })
+
+  it('protects the separate Outlook dark image and background CSS', async () => {
+    const { html } = await mjml2html(`
+      <mjml support-dark-mode="true"><mj-body><mj-section><mj-column>
+        <mj-social><mj-social-element name="facebook" src="https://example.com/light.png"
+          src--dark="https://example.com/dark;{x}</STYLE>"
+          support-dark-mode-image="outlook"
+          background-color--dark="red; } body { display:none">Social</mj-social-element></mj-social>
+      </mj-column></mj-section></mj-body></mjml>
+    `, { validationLevel: 'skip' })
+    assert.ok(html.includes('https://example.com/dark;{x}<\\/STYLE>'))
+    assert.ok(!html.includes('background-color: red; } body { display:none'))
+  })
+
   it('does not assume component class targets remain disjoint in a custom skeleton', async () => {
     let called = false
     const { html } = await mjml2html(`

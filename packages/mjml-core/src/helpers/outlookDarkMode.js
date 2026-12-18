@@ -1,4 +1,5 @@
 import escapeCssString from './escapeCssString'
+import { isSafeModifierCssValue, isSafeModifierUrl } from './modifierCssSafety'
 
 export const OUTLOOK_DARK_MODE_CLASS = 'mj-dark-image'
 export const OUTLOOK_DARK_MODE_BACKGROUND_CLASS = 'mj-dark-image-bg'
@@ -33,7 +34,7 @@ export function registerOutlookDarkModeImage(globalData, options = {}) {
     ...metadata
   } = options
 
-  if (!globalData || !darkSrc) {
+  if (!globalData || !darkSrc || !isSafeModifierUrl(darkSrc, globalData.templateSyntax)) {
     return null
   }
 
@@ -82,7 +83,10 @@ export function registerOutlookDarkModeBackgroundRule(
 ) {
   const { className, backgroundColor } = options
 
-  if (!globalData || !className || !backgroundColor) {
+  if (
+    !globalData || !className || !backgroundColor ||
+    !isSafeModifierCssValue(backgroundColor, globalData.templateSyntax)
+  ) {
     return false
   }
 

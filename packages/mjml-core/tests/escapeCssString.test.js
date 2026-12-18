@@ -29,8 +29,8 @@ describe('escapeCssString', () => {
 
   it('escapes control characters as CSS hexadecimal escapes', () => {
     assert.strictEqual(
-      escapeCssString('\b\u0001\r\n\t\u007f'),
-      '"\\8 \\1 \\d \\a \\9 \\7f "',
+      escapeCssString('\u0000\b\u0001\r\n\t\u007f'),
+      '"\\0 \\8 \\1 \\d \\a \\9 \\7f "',
     )
   })
 })

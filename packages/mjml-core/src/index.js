@@ -17,6 +17,7 @@ import MJMLParser from 'mjml-parser-xml'
 import MJMLValidator, {
   dependencies as globalDependencies,
   assignDependencies,
+  formatValidationError,
 } from 'mjml-validator'
 
 import { initComponent } from './createComponent'
@@ -35,6 +36,12 @@ import loadSkeletonFromFile from './node-only/skeleton-loader'
 import mergeHeadStyleBlocks from './helpers/mergeHeadStyleBlocks'
 import { setSupportOutlookClassicFlag } from './helpers/conditionalTag'
 import { registerModifierClassTargets } from './helpers/modifierEngine'
+import {
+  DEFAULT_TEMPLATE_SYNTAX,
+  isModifierUrlAttribute,
+  isSafeModifierCssValue,
+  isSafeModifierUrl,
+} from './helpers/modifierCssSafety'
 import { initializeType } from './types/type'
 
 import handleMjmlConfig, {
@@ -71,6 +78,28 @@ function normalizeMinifyCssOption(minifyCss) {
 
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function validateModifierCssValues(element, syntaxes) {
+  const errors = []
+  const stack = [element]
+  while (stack.length) {
+    const node = stack.pop()
+    Object.entries(node.attributes || {}).forEach(([name, value]) => {
+      if (!/--(?:dark|responsive)$/.test(name) || value == null) return
+      const safe = isModifierUrlAttribute(name)
+        ? isSafeModifierUrl(value, syntaxes)
+        : isSafeModifierCssValue(value, syntaxes)
+      if (!safe) {
+        errors.push(formatValidationError(
+          `Attribute ${name} contains unsafe modifier CSS`,
+          node,
+        ))
+      }
+    })
+    if (node.children) stack.push(...node.children)
+  }
+  return errors
 }
 
 function sanitizeInlineStyleAttributes(html, syntaxes) {
@@ -654,6 +683,7 @@ export default async function mjml2html(mjml, options = {}) {
     preview: '',
     style: [],
     title: '',
+    templateSyntax: templateSyntax || DEFAULT_TEMPLATE_SYNTAX,
     forceOWADesktop: get(mjml, 'attributes.owa', 'mobile') === 'desktop',
     lang: get(mjml, 'attributes.lang') || 'und',
     direction,
@@ -688,7 +718,10 @@ export default async function mjml2html(mjml, options = {}) {
       break
 
     case 'strict':
-      errors = MJMLValidator(mjml, validatorOptions)
+      errors = [
+        ...MJMLValidator(mjml, validatorOptions),
+        ...validateModifierCssValues(mjml, globalData.templateSyntax),
+      ]
 
       if (errors.length > 0) {
         throw new ValidationError(
@@ -702,7 +735,10 @@ export default async function mjml2html(mjml, options = {}) {
 
     case 'soft':
     default:
-      errors = MJMLValidator(mjml, validatorOptions)
+      errors = [
+        ...MJMLValidator(mjml, validatorOptions),
+        ...validateModifierCssValues(mjml, globalData.templateSyntax),
+      ]
       break
   }
 
@@ -998,11 +1034,7 @@ export default async function mjml2html(mjml, options = {}) {
       ...minifyOptionsRest,
     }
 
-    const syntaxes =
-      templateSyntax || [
-        { prefix: '{{', suffix: '}}' },
-        { prefix: '[[', suffix: ']]' },
-      ]
+    const syntaxes = globalData.templateSyntax
 
     const cssMinifyEnabled = htmlnanoOptions.minifyCss !== false
 
@@ -1054,11 +1086,7 @@ export default async function mjml2html(mjml, options = {}) {
     // minifier; in beautified output they are just noise).
     content = content.replace(/<!--\s*htmlmin:ignore\s*-->/g, '')
 
-    const syntaxes =
-      templateSyntax || [
-        { prefix: '{{', suffix: '}}' },
-        { prefix: '[[', suffix: ']]' },
-      ]
+    const syntaxes = globalData.templateSyntax
 
     const sanitizationResult = sanitizeTemplateVariablesInHtml(
       content,

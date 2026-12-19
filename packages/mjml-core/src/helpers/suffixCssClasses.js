@@ -1,7 +1,8 @@
 export default (classes, suffix) =>
   classes
     ? classes
-        .split(' ')
+        .split(/\s+/)
+        .filter(Boolean)
         .map((c) => `${c}-${suffix}`)
         .join(' ')
     : ''

@@ -72,8 +72,14 @@ mjml input.mjml --output my-email.html
 ```
 
 You can output the resulting email responsive HTML in a file.
-If the output file does not exist it will be created, but output directories must already exist.
-If output is a directory, output file(s) will be `output/input-file-name.html`
+If the output file does not exist it will be created, along with any missing parent directories.
+If output is an existing directory or ends with a `/`, output file(s) will be `output/input-file-name.html`
+
+When the input is a quoted glob, the folder structure below the glob is kept. For example, this writes `src/welcome/index.mjml` to `public/welcome/index.html`:
+
+```bash
+mjml "src/**/index.mjml" -o public/
+```
 
 ### Set the validation mode
 

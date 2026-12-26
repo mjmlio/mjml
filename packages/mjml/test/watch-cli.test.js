@@ -269,6 +269,50 @@ describe('mjml CLI watch mode', function () {
     }
   })
 
+  it('keeps the folder structure of files matched by a glob', async function () {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mjml-cli-watch-structure-'))
+    createdDirs.push(rootDir)
+
+    writeFile(path.join(rootDir, 'src/a/index.mjml'), buildTemplate('Watched File A'))
+    writeFile(path.join(rootDir, 'src/b/index.mjml'), buildTemplate('Watched File B'))
+
+    const watch = startWatch({ cwd: rootDir, inputPath: 'src/**/*.mjml', outputPath: 'dist/' })
+
+    try {
+      await watch.waitForCompiles(2)
+
+      chai.expect(fs.readFileSync(path.join(rootDir, 'dist/a/index.html'), 'utf8')).to.include('Watched File A')
+      chai.expect(fs.readFileSync(path.join(rootDir, 'dist/b/index.html'), 'utf8')).to.include('Watched File B')
+    } finally {
+      await watch.stop()
+    }
+  })
+
+  it('places each watched file by the glob that matched it', async function () {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mjml-cli-watch-overlap-'))
+    createdDirs.push(rootDir)
+
+    writeFile(path.join(rootDir, 'src/a/nested/index.mjml'), buildTemplate('Nested in a'))
+    writeFile(path.join(rootDir, 'src/nested/index.mjml'), buildTemplate('Nested in src'))
+    writeFile(path.join(rootDir, 'src/one/listed.mjml'), buildTemplate('Listed file'))
+
+    const watch = startWatch({
+      cwd: rootDir,
+      inputPaths: ['src/a/*.mjml', 'src/**/index.mjml', 'src/one/listed.mjml'],
+      outputPath: 'dist/',
+    })
+
+    try {
+      await watch.waitForCompiles(3)
+
+      chai.expect(fs.readFileSync(path.join(rootDir, 'dist/a/nested/index.html'), 'utf8')).to.include('Nested in a')
+      chai.expect(fs.readFileSync(path.join(rootDir, 'dist/nested/index.html'), 'utf8')).to.include('Nested in src')
+      chai.expect(fs.readFileSync(path.join(rootDir, 'dist/listed.html'), 'utf8')).to.include('Listed file')
+    } finally {
+      await watch.stop()
+    }
+  })
+
   it('recompiles when a symlinked include target changes', async function () {
     const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mjml-cli-watch-symlink-'))
     const includesDir = path.join(rootDir, 'includes')

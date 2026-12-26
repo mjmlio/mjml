@@ -385,17 +385,13 @@ export default async () => {
     case 'o': {
       if (inputs.length > 1 && !isDirectory(argv.o) && argv.o !== '') {
         error(
-          `Multiple input files, but output option should be either an existing directory or an empty string: ${argv.o} given`,
+          `Multiple input files, but output option should be either an existing directory, a path ending with a slash or an empty string: ${argv.o} given`,
         )
       }
 
-      const fullOutputPath = path.parse(path.resolve(process.cwd(), argv.o))
+      const patterns = inputOpt === 'i' ? [] : inputFiles
 
-      if (inputs.length === 1 && !isDirectory(fullOutputPath.dir)) {
-        error(`Output directory doesn’t exist for path : ${argv.o}`)
-      }
-
-      Promise.all(convertedStream.map(outputToFile(argv.o)))
+      Promise.all(convertedStream.map(outputToFile(argv.o, patterns)))
         .then(() => {
           if (!KEEP_OPEN) {
             process.exitCode = EXIT_CODE

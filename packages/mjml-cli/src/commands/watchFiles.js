@@ -9,6 +9,7 @@ import { flow, pickBy, flatMap, uniq, difference, remove } from 'lodash/fp'
 import readFile from './readFile'
 import makeOutputToFile from './outputToFile'
 import fileContext from '../helpers/fileContext'
+import { globBase } from '../helpers/globBase'
 
 let dirty = []
 
@@ -19,23 +20,10 @@ const flatMapKeyAndValues = flow(
   uniq,
 )
 
-// chokidar v4 no longer expands glob patterns itself, so watch the nearest
-// non-glob ancestor directory instead and let the existing add/change
-// handlers filter matches against the original input patterns.
-const hasMagic = (segment) => /[*?{}[\]!()]/.test(segment)
-const globBase = (pattern) => {
-  const segments = pattern.split('/')
-  const magicIndex = segments.findIndex(hasMagic)
-  if (magicIndex === -1) {
-    return pattern
-  }
-  return segments.slice(0, magicIndex).join('/') || '.'
-}
-
 export default (input, options) => {
   const dependencies = {}
-  const outputToFile = makeOutputToFile(options.o)
-  const baseRoots = input.map((i) => path.resolve(globBase(i.replace(/\\/g, '/'))))
+  const outputToFile = makeOutputToFile(options.o, input)
+  const baseRoots = input.map((i) => path.resolve(globBase(i)))
   const isUnderBaseRoot = (filePath) =>
     baseRoots.some(
       (root) => filePath === root || filePath.startsWith(`${root}${path.sep}`),
@@ -91,8 +79,11 @@ export default (input, options) => {
     }
   }
 
+  // chokidar v4 no longer expands glob patterns itself, so watch the nearest
+  // non-glob ancestor directory instead and let the existing add/change
+  // handlers filter matches against the original input patterns.
   const watcher = chokidar
-    .watch(input.map((i) => globBase(i.replace(/\\/g, '/'))))
+    .watch(input.map(globBase))
     .on('change', (file) => synchronyzeWatcher(path.resolve(file)))
     .on('add', (file) => {
       const filePath = path.resolve(file)

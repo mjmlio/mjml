@@ -20,10 +20,16 @@ export default function skeleton(options) {
     inlineStyle,
     lang,
     dir,
+    amp4email = false,
   } = options
 
+  const amp4emailAttr =
+    amp4email && amp4email !== 'false'
+      ? ` ${amp4email === '⚡4email' ? '⚡4email' : 'amp4email'}`
+      : ''
+
   return `${beforeDoctype ? `${beforeDoctype}\n` : ''}<!doctype html>
-<html lang="${lang}" dir="${dir}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<html${amp4emailAttr} lang="${lang}" dir="${dir}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
   <head>
     <title>${title}</title>
     <!--[if !mso]><!-->

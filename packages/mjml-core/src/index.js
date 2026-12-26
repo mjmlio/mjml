@@ -463,6 +463,25 @@ function restoreTemplateVariablesInHtml(html, variableMap, propMap, isBlockVaria
   return restoredContent
 }
 
+function isMjmlAttrEnabled(value) {
+  return (
+    value !== undefined && value !== null && value !== false && value !== 'false'
+  )
+}
+
+function resolveAmp4EmailAttr(attributes) {
+  if (isMjmlAttrEnabled(get(attributes, '⚡4email'))) {
+    return '⚡4email'
+  }
+
+  const amp4email = get(attributes, 'amp4email')
+  if (isMjmlAttrEnabled(amp4email)) {
+    return amp4email === '⚡4email' ? '⚡4email' : 'amp4email'
+  }
+
+  return false
+}
+
 export default async function mjml2html(mjml, options = {}) {
   let content = ''
   let errors = []
@@ -631,6 +650,7 @@ export default async function mjml2html(mjml, options = {}) {
     forceOWADesktop: get(mjml, 'attributes.owa', 'mobile') === 'desktop',
     lang: get(mjml, 'attributes.lang') || 'und',
     dir: get(mjml, 'attributes.dir') || 'auto',
+    amp4email: resolveAmp4EmailAttr(get(mjml, 'attributes')),
   }
 
   const validatorOptions = {

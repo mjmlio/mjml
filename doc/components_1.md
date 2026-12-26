@@ -54,6 +54,7 @@ An MJML document starts with an `mjml` tag. It can contain only `mj-head` and `m
 | owa       | string  | if set to `desktop`, this will force the desktop version for older (self-hosted) versions of Outlook.com that don't support media queries (cf. [this issue](https://github.com/mjmlio/mjml/issues/2241)) | `none`        |
 | lang      | string  | adds a `lang` attribute in the `html` and `body > div` tags                                                                                                                                              | `und`         |
 | dir       | string  | adds a `dir` attribute in the `html` and `body > div` tags                                                                                                                                               | `auto`        |
+| amp4email | boolean / string | adds the `amp4email` (or `⚡4email` when set to `⚡4email` or using `<mjml ⚡4email>`) attribute on the `html` tag for AMP for Email                                                                     | `false`       |
 
 ### mj-head
 

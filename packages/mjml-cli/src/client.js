@@ -273,6 +273,11 @@ export default async () => {
 
   // eslint-disable-next-line guard-for-in
   for (const i of inputs) {
+    // Input paths are relative to the working directory, but the parser
+    // resolves `actualPath` from the directory of `filePath`. Pass an absolute
+    // path so errors don't repeat the directory (foo/bar/foo/bar/index.mjml).
+    const actualPath = i.file && path.resolve(i.file)
+
     try {
       let compiled
       switch (inputOpt) {
@@ -280,7 +285,7 @@ export default async () => {
           const mjmlJson = MJMLParser(i.mjml, {
             components,
             filePath: filePath || i.file,
-            actualPath: i.file,
+            actualPath,
           })
           compiled = {
             errors: validate(mjmlJson, {
@@ -304,7 +309,7 @@ export default async () => {
             minifyConfig,
             useMjmlConfigOptions: config?.useMjmlConfigOptions ?? false,
             filePath: filePath || i.file,
-            actualPath: i.file,
+            actualPath,
           })
         }
       }
